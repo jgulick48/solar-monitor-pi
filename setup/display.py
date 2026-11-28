@@ -56,8 +56,24 @@ DEFAULTS = {"enabled": True, "off_from": "", "off_to": "", "cameras": [],
             "speak_template": "{object} at the {camera}", "speak_doorbell": "Someone's at the {camera}",
             # the main panel: "solar" or a module with a display panel (its tiles on top); the others rotate in the
             # chart's place every panel_s seconds
-            "main": "solar", "panel_s": 15}
+            "main": "solar", "panel_s": 15,
+            # the picture turned for a screen mounted on its side or upside down (ROTATIONS)
+            "rotate": "0"}
 PANEL_SECONDS = (10, 15, 20, 30, 60)
+# The picture's rotation, for a screen mounted on its side or upside down: (degrees, shown in setup). The value is
+# wlr-randr's --transform (0 is "normal"). Which way 90 turns is the compositor's; setup says to try the other one.
+ROTATIONS = (("0", "As it is (not turned)"), ("90", "On its side (a quarter turn)"), ("180", "Upside down"),
+             ("270", "On its side, the other way"))
+
+
+def rotation(d):
+    """The chosen rotation as "0", "90", "180" or "270" (anything else is "0")."""
+    r = str((d or {}).get("rotate", "0"))
+    return r if r in dict(ROTATIONS) else "0"
+
+
+def transform(rot):
+    return "normal" if rot == "0" else rot
 KIOSK_USER = "solar-display"
 
 
@@ -113,7 +129,8 @@ def quiet_hours(d, now=None):
 def power_state(stack):
     """For the power service: should the screen be on now, and should the TV be switched over HDMI-CEC."""
     ev = events(stack)                  # also notes camera events that wake the screen
-    return {"on": ev["screen_on"], "why": ev["screen_why"], "cec": bool(load(stack).get("cec", True))}
+    return {"on": ev["screen_on"], "why": ev["screen_why"], "cec": bool(load(stack).get("cec", True)),
+            "rotate": rotation(load(stack))}
 
 
 TEST_SOUND = {"at": 0}   # the setup page's test button: the screen plays a chime when this changes
@@ -1035,14 +1052,28 @@ def screens(drm=DRM):
     return out
 
 
-def screen_mode():
-    """Inside the kiosk session (kiosk.sh, before Chromium): set each screen to its chosen mode with wlr-randr."""
+def wanted_rotation(url="http://127.0.0.1/display/power"):
+    """The rotation chosen in setup, asked of the web server (the kiosk's user can't read the settings file).
+    "0" when it can't be asked: the power service turns the picture a few seconds later."""
+    try:
+        with urllib.request.urlopen(url, timeout=5) as r:
+            return rotation(json.load(r))
+    except (OSError, ValueError):
+        return "0"
+
+
+def screen_mode(rot=None, run=subprocess.run):
+    """Inside the kiosk session (kiosk.sh, before Chromium): set each screen to its chosen mode, and turn the
+    picture as chosen in setup, with wlr-randr."""
+    rot = wanted_rotation() if rot is None else rotation({"rotate": rot})
     for sc in screens():
         if not sc["mode"]:
             continue
         mode = f"{sc['mode'][0]}x{sc['mode'][1]}"
-        r = subprocess.run(["wlr-randr", "--output", sc["output"], "--mode", mode], capture_output=True, text=True)
+        r = run(["wlr-randr", "--output", sc["output"], "--mode", mode, "--transform", transform(rot)],
+                capture_output=True, text=True)
         print(f"{sc['output']} ({sc['name'] or 'unknown screen'}, prefers {sc['preferred']}): {mode}"
+              + (f", turned {rot}" if rot != "0" else "")
               + ("" if r.returncode == 0 else f" failed: {r.stderr.strip()[-200:]}"))
 
 
@@ -1119,22 +1150,55 @@ def wait_web(url="http://127.0.0.1/display/data", timeout=120):
     return False
 
 
-def signal(on):
-    """HDMI signal on/off through the compositor (wlr-randr). -> 'on' / 'off' / '' when the kiosk isn't running."""
+def _kiosk():
+    """(command prefix, environment, outputs) for running wlr-randr in the kiosk's session as root; None when the
+    kiosk isn't running."""
     if subprocess.run(["systemctl", "is-active", "--quiet", "solar-display.service"]).returncode != 0:
-        return ""
+        return None
     try:
         import pwd
         uid = pwd.getpwnam(KIOSK_USER).pw_uid
     except KeyError:
-        return ""
+        return None
     env = dict(os.environ, XDG_RUNTIME_DIR=f"/run/user/{uid}", WAYLAND_DISPLAY="wayland-0")
     run_as = ["runuser", "-u", KIOSK_USER, "--"]
     r = subprocess.run(run_as + ["wlr-randr"], capture_output=True, text=True, env=env)
-    outputs = [ln.split()[0] for ln in r.stdout.splitlines() if ln and not ln[0].isspace()]
+    return run_as, env, [ln.split()[0] for ln in r.stdout.splitlines() if ln and not ln[0].isspace()]
+
+
+def signal(on):
+    """HDMI signal on/off through the compositor (wlr-randr). -> 'on' / 'off' / '' when the kiosk isn't running."""
+    k = _kiosk()
+    if not k:
+        return ""
+    run_as, env, outputs = k
     for o in outputs:
         subprocess.run(run_as + ["wlr-randr", "--output", o, "--on" if on else "--off"], capture_output=True, env=env)
     return ("on" if on else "off") if outputs else ""
+
+
+def turn_needed(applied, rot):
+    """Whether the power service has to turn the picture: the choice changed while it ran, or it has just started
+    and the choice isn't "as it is" (the kiosk sets its own at start; this covers one that couldn't ask)."""
+    return rot != applied and not (applied is None and rot == "0")
+
+
+def rotate(rot):
+    """Turn the running kiosk's picture (wlr-randr --transform); the page lays itself out again for the new shape.
+    -> the outputs turned ([] when the kiosk isn't running)."""
+    k = _kiosk()
+    if not k:
+        return []
+    run_as, env, outputs = k
+    done = []
+    for o in outputs:
+        r = subprocess.run(run_as + ["wlr-randr", "--output", o, "--transform", transform(rotation({"rotate": rot}))],
+                           capture_output=True, text=True, env=env)
+        if r.returncode == 0:
+            done.append(o)
+        else:
+            print(f"turning {o} to {rot} failed: {r.stderr.strip()[-200:]}", flush=True)
+    return done
 
 
 def _post(path, obj):
@@ -1149,7 +1213,7 @@ def power_daemon(poll=3):
     """solar-display-power.service (root): every few seconds ask the web server whether the screen should be on;
     on a change switch the HDMI signal and, if set, the TV over HDMI-CEC. The signal is re-checked every minute
     (the kiosk may have restarted); CEC is sent only on changes, so a TV turned off with its remote stays off."""
-    last, last_sig, dev, dev_at = None, 0.0, "", 0.0
+    last, last_sig, dev, dev_at, last_rot = None, 0.0, "", 0.0, None
     while True:
         try:
             with urllib.request.urlopen("http://127.0.0.1/display/power", timeout=10) as r:
@@ -1159,6 +1223,7 @@ def power_daemon(poll=3):
             continue
         on, now = bool(w.get("on")), time.time()
         rep = {}
+        rot = rotation(w)
         if w.get("cec") and (not dev or now - dev_at > 600) and (on != last):
             dev, dev_at = sp.cec_device(), now
         if on != last:
@@ -1178,7 +1243,13 @@ def power_daemon(poll=3):
             _post("/display/power-report", {"on": on, **rep})
         elif now - last_sig > 60:
             signal(on)
+            if on and rot != "0":       # the kiosk may have restarted before the web server could tell it
+                rotate(rot)
             last_sig = now
+        if on and turn_needed(last_rot, rot):       # a change in setup shows within a few seconds
+            print(f"picture turned to {rot}: {', '.join(rotate(rot)) or 'no screen'}", flush=True)
+        if on:
+            last_rot = rot
         time.sleep(poll)
 
 

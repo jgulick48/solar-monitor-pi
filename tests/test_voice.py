@@ -131,6 +131,16 @@ class Voice(unittest.TestCase):
         finally:
             solar_web.subprocess.run = orig_run
         self.assertEqual(display.load(self.stack)["speak_template"], "{object} by the {camera}")
+        # the picture's rotation: saved from the form, kept when the form doesn't carry it, and offered on the page
+        self.assertEqual(display.load(self.stack)["rotate"], "0")
+        solar_web.subprocess.run = lambda cmd, **k: subprocess.CompletedProcess(cmd, 0, "", "")
+        try:
+            solar_web.apply_display({"display_enabled": "1", "rotate": "90"})
+            solar_web.apply_display({"display_enabled": "1"})
+        finally:
+            solar_web.subprocess.run = orig_run
+        self.assertEqual(display.load(self.stack)["rotate"], "90")
+        self.assertIn("<option value='90' selected>", solar_web.setup_page(solar_web.load_site()))
 
 
 if __name__ == "__main__":

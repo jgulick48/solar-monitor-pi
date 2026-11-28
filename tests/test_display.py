@@ -1,11 +1,14 @@
 """Tests for the wall display (setup/display.py) and its pages in solar_web.py.
 Run: python3 -m unittest discover -s tests -v"""
+import contextlib
 import datetime as dt
 import http.server
+import io
 import json
 import math
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import threading
@@ -442,6 +445,45 @@ class PanelTilesFit(unittest.TestCase):
         value = self.PAGE.split("#mpanel .tile .v,#mtiles .tile .v{", 1)[1].split("}", 1)[0]
         self.assertIn("white-space:nowrap", value)      # so a value too wide is measurable, not wrapped to a taller tile
         self.assertIn("var(--ms,1)", value)
+
+
+class Rotation(unittest.TestCase):
+    """A screen mounted on its side or upside down: the picture is turned by the compositor."""
+
+    def test_only_the_four_choices(self):
+        self.assertEqual([display.rotation({"rotate": v}) for v in ("0", "90", "180", "270", 90, "45", None, "x")],
+                         ["0", "90", "180", "270", "90", "0", "0", "0"])
+        self.assertEqual(display.rotation({}), "0")
+        self.assertEqual([display.transform(r) for r, _ in display.ROTATIONS], ["normal", "90", "180", "270"])
+
+    def test_the_kiosk_sets_mode_and_turn_together(self):
+        calls, orig = [], display.screens
+        display.screens = lambda: [{"output": "HDMI-A-1", "name": "TV", "preferred": (1920, 1080), "mode": (1920, 1080)}]
+        run = lambda cmd, **k: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0, "", "")  # noqa: E731
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                display.screen_mode("90", run=run)
+                display.screen_mode("0", run=run)
+        finally:
+            display.screens = orig
+        self.assertEqual(calls[0], ["wlr-randr", "--output", "HDMI-A-1", "--mode", "1920x1080", "--transform", "90"])
+        self.assertEqual(calls[1][-2:], ["--transform", "normal"])      # choosing "as it is" turns it back
+        self.assertIn("turned 90", out.getvalue().splitlines()[0])
+
+    def test_the_kiosk_asks_the_web_server_and_falls_back(self):
+        self.assertEqual(display.wanted_rotation("http://127.0.0.1:9/display/power"), "0")
+
+    def test_the_power_service_is_told_and_turns_only_on_a_change(self):
+        with tempfile.TemporaryDirectory() as stack:
+            os.makedirs(os.path.join(stack, "state"))
+            self.assertEqual(display.power_state(stack)["rotate"], "0")
+            with open(display.settings_path(stack), "w") as f:
+                json.dump({"rotate": "270"}, f)
+            self.assertEqual(display.power_state(stack)["rotate"], "270")
+        self.assertFalse(display.turn_needed(None, "0"))     # just started, nothing chosen: leave the picture alone
+        self.assertTrue(display.turn_needed(None, "90"))     # just started: the kiosk may not have been able to ask
+        self.assertTrue(display.turn_needed("90", "0"))      # changed back in setup
+        self.assertFalse(display.turn_needed("90", "90"))
 
 
 if __name__ == "__main__":

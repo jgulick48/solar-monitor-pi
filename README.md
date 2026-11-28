@@ -68,6 +68,8 @@ With a screen on the HDMI port the Pi shows a dashboard, laid out for 1920x1080:
   1920x1200 (4K TVs) run at 1920x1080, which the Pi handles much better with cameras and the TV scales up. The layout
   scales with the tighter of width and height, so 4:3, 16:10, 21:9 and 720p/768p screens fit, and a screen on its
   side gets the cameras on top and the figures below. The setup page shows the screen found and the mode used.
+- **A screen on its side or upside down**: *Setup → Screen → Picture turned* turns the picture a quarter turn either
+  way, or upside down. It turns a few seconds after saving and stays turned through restarts.
 - **Clock**: 12-hour (4:41 PM) or 24-hour, set on the setup page (by default 12-hour with US units); the same format is
   used in the generator advice and the daily summary.
 - **Sounds**: short chimes through the screen's speakers (HDMI) when a UniFi Protect camera sees something (a car horn for vehicles): doorbell
