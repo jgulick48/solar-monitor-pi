@@ -52,9 +52,13 @@ class Radios(Base):
         srv.bind(("127.0.0.1", 0))
         srv.listen(1)
         port = srv.getsockname()[1]
-        threading.Thread(target=lambda: srv.accept(), daemon=True).start()
+        # the accepting thread must be done before the close: a thread still waiting in accept() keeps the port
+        # listening after close(), and the "not reachable" check below then connects now and then
+        t = threading.Thread(target=lambda: srv.accept()[0].close(), daemon=True)
+        t.start()
         try:
             self.assertTrue(radios.reachable("127.0.0.1", port))
+            t.join(5)
         finally:
             srv.close()
         self.assertFalse(radios.reachable("127.0.0.1", port, timeout=1))

@@ -669,34 +669,48 @@ def _short(title):
 
 
 def setup_sections(body):
-    """The setup page's sections, for the list down its left side: (body with an id on every section, sections).
-    Sections are the top-level fieldsets of the main form ("form", saved together) and the modules' own sections
-    under "Saved separately" ("own", each with its own button): [(kind, id, name)], in page order."""
+    """The setup page's sections, for the list down its left side: (body with an id on every section and the
+    sections in alphabetical order, sections). Sections are the top-level fieldsets of the main form ("form", saved
+    together) and the modules' own sections under "Saved separately" ("own", each with its own button):
+    [(kind, id, name)], in page order. Each group is ordered by name, so a section is found the same way in the
+    list and on the page; Optional features stays first, since it decides which other sections there are. What sits
+    between two sections (a module's hidden field) moves with the section after it."""
     start = body.find('id="site-form"')
     end = body.find('<div class="savebar"', start)
     if start < 0 or end < 0:
         return body, []
-    out, found, used, depth, pos = [], [], set(re.findall(r"""\bid=["']?([\w-]+)""", body)), 0, 0
-    form = body[start:end]
+    head = body.find(">", start) + 1                 # the end of the form's own tag
+    used, depth, pos = set(re.findall(r"""\bid=["']?([\w-]+)""", body)), 0, 0
+    form = body[head:end]
+    chunks, cur = [], None                           # [name, id, html]; cur = (name, id, html so far) while inside one
     for m in re.finditer(r"<fieldset\b([^>]*)>\s*<legend>(.*?)</legend>|<fieldset\b[^>]*>|</fieldset>", form, re.S):
         tag = m.group(0)
         if tag.startswith("</"):
             depth -= 1
+            if depth == 0 and cur:
+                chunks.append((cur[0], cur[1], cur[2] + form[cur[3]:m.end()]))
+                cur, pos = None, m.end()
             continue
         depth += 1
         if depth != 1 or m.group(2) is None:
             continue
         got = re.search(r"""\bid=["']?([\w-]+)""", m.group(1))
         sid = got.group(1) if got else _slug(_short(m.group(2)), used)
-        if not got:
-            out.append(form[pos:m.start()] + f'<fieldset id="{sid}"' + tag[len("<fieldset"):])
-            pos = m.end()
-        found.append(("form", sid, _short(m.group(2))))
-    form = "".join(out) + form[pos:]
+        opening = tag if got else f'<fieldset id="{sid}"' + tag[len("<fieldset"):]
+        cur = (_short(m.group(2)), sid, form[pos:m.start()] + opening, m.end())
+    chunks.sort(key=lambda c: (c[1] != "features", c[0].casefold()))
+    found = [("form", sid, name) for name, sid, _ in chunks]
+    form = "".join(c[2] for c in chunks) + form[pos:]
     rest = body[end:]
-    for m in re.finditer(r"""<section class='own'>\s*<h2\b[^>]*\bid=["']?([\w-]+)["']?[^>]*>(.*?)</h2>""", rest, re.S):
-        found.append(("own", m.group(1), _short(m.group(2))))
-    return body[:start] + form + rest, found
+    own = [(m.start(), rest.find("</section>", m.end()) + len("</section>"), m.group(1), _short(m.group(2))) for m in
+           re.finditer(r"""<section class='own'>\s*<h2\b[^>]*\bid=["']?([\w-]+)["']?[^>]*>(.*?)</h2>""", rest, re.S)]
+    between = [rest[a[1]:b[0]] for a, b in zip(own, own[1:])]
+    if own and all(x[1] >= len("</section>") for x in own) and not any(x.strip() for x in between):
+        own_sorted = sorted(own, key=lambda x: x[3].casefold())
+        rest = rest[:own[0][0]] + "\n".join(rest[x[0]:x[1]] for x in own_sorted) + rest[own[-1][1]:]
+        own = own_sorted
+    found += [("own", sid, name) for _, _, sid, name in own]
+    return body[:head] + form + rest, found
 
 
 def setup_sidenav(sections):
@@ -781,8 +795,8 @@ def setup_page(site, error="", done=None, error_field="", form=None, module_msgs
 4K TVs are run at 1920x1080, which they scale up.</small></p>
 <label><input type="checkbox" name="display_enabled" value="1" style="width:auto"{' checked' if dsp['enabled'] else ''}> Show the dashboard on a screen plugged into the HDMI port</label>
 <label>Picture turned <select name="rotate">{''.join(f"<option value='{k}'{' selected' if display.rotation(dsp) == k else ''}>{html.escape(t)}</option>" for k, t in display.ROTATIONS)}</select></label>
-<small>For a screen mounted on its side or upside down. The picture turns a few seconds after saving, and on its side the
-cameras go on top with the figures below. If it comes out the wrong way up, choose the other one.</small>
+<small>For a screen mounted on its side or upside down. The picture turns a few seconds after saving. On its side the
+cameras go on top, side by side and in their own shape, with the figures below. If 90° comes out the wrong way up, choose 270°.</small>
 {power_fields(dsp)}
 <p style="margin-top:16px"><b>Panels</b> <small style="display:inline">the main panel's tiles stay on screen; the other panels
 (the solar chart, and modules such as Boiler and Propane) take turns in the chart's place, and one with an alert comes first</small></p>

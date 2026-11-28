@@ -81,12 +81,22 @@ class SetupPage(unittest.TestCase):
         self.assertNotIn("class=on", solar_web.page("Not found", ""))
 
     def test_section_list_down_the_side(self):
-        """Every section of the setup page is in the list beside it, in page order, and each link has its target."""
+        """Every section of the setup page is in the list beside it, in page order (by name), and each link has its target."""
         page = solar_web.setup_page(solar_web.load_site())
         nav = re.search(r"<nav class='sidenav'.*?</nav>", page, re.S).group(0)
         links = re.findall(r"<a href='#([\w-]+)'( class=sep)?>([^<]+)</a>", nav)
         names = [n for _h, _c, n in links]
-        self.assertEqual(names[:3], ["Optional features", "Location", "Batteries"])
+        # each group by name; Optional features first (it decides which other sections there are)
+        self.assertEqual(names[:3], ["Optional features", "Batteries", "Daily summary and monthly report"])
+        together = [n for _h, sep, n in links if not sep]
+        apart = [n for _h, sep, n in links if sep]
+        self.assertEqual(together[1:], sorted(together[1:], key=str.casefold))
+        self.assertEqual(apart, sorted(apart, key=str.casefold))
+        # the page is in the list's order, and a module's hidden field moved with its section
+        at = [page.index(f'id="{h}"') if f'id="{h}"' in page else page.index(f"id='{h}'") for h, _c, _n in links]
+        self.assertEqual(at, sorted(at))
+        self.assertRegex(page, r"""<input type='hidden' name='module_generator_shown' value='1'>\s*<fieldset id="generator">""")
+        self.assertEqual(page.count("<fieldset"), page.count("</fieldset>"))
         self.assertIn("Prices", names)                                  # not "Prices (optional, for the advisor's ...)"
         self.assertIn("Second array", names)
         self.assertEqual(names[-1], "SSH access")
