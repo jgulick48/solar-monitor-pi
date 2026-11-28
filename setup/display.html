@@ -97,6 +97,17 @@ solar-cam video{object-fit:contain}
 #wrap.nocam #tiles{grid-template-columns:repeat(3,1fr)}#wrap.nocam #soc{grid-row:span 2}
 #cams{grid-template-rows:100% !important;grid-auto-flow:column;grid-auto-columns:1fr;height:100%;min-height:0}
 #info{height:100%}#wrap:not(.nocam) #wxhours{display:grid}}
+/* Setup > Screen > Cameras on a screen on its side: one on top of the other. Each camera is the full width at 16:9
+   (two: 112.5% of the width, one: 56.25%); the figures go in what is left, with the unit sized so about 46 units
+   of height fit, and the tiles in one row as without cameras. Only on a tall screen: a squarer one has no room left. */
+@media (orientation:portrait) and (max-aspect-ratio:2/3){
+#wrap.stack:not(.nocam){--u:min(1.4vw,calc((100vh - 112.5vw)/46));grid-template-rows:112.5vw calc(100vh - 112.5vw)}
+#wrap.stack.swap:not(.nocam){grid-template-rows:calc(100vh - 112.5vw) 112.5vw}
+#wrap.stack.one:not(.nocam){--u:min(1.6vw,calc((100vh - 56.25vw)/46));grid-template-rows:56.25vw calc(100vh - 56.25vw)}
+#wrap.stack.one.swap:not(.nocam){grid-template-rows:calc(100vh - 56.25vw) 56.25vw}
+#wrap.stack #cams{grid-template-rows:none !important;grid-auto-flow:row;grid-auto-rows:1fr}
+#wrap.stack:not(.nocam) #tiles{grid-template-columns:repeat(5,1fr)}#wrap.stack:not(.nocam) #soc{grid-row:auto}
+#wrap.stack:not(.nocam) .tile .v{font-size:calc(var(--u)*2.3)}#wrap.stack:not(.nocam) #soc .v{font-size:calc(var(--u)*3.2)}}
 </style></head><body>
 <div id="wrap" class="nocam"><div id="cams"></div>
 <div id="info">
@@ -146,7 +157,7 @@ async function buildCams(cams){
   const key=JSON.stringify(cams); if(key===camKey)return; camKey=key; camList=cams;
   const box=$("cams"); for(const s of slots)dropPlayer(s); box.innerHTML=""; slots=[];
   $("wrap").classList.toggle("nocam",!cams.length); layoutNow=null; if(typeof applyLayout==="function")applyLayout();
-  const n=Math.min(2,cams.length);
+  const n=Math.min(2,cams.length); $("wrap").classList.toggle("one",n===1);
   box.style.gridTemplateRows=n>1?"50vh 50vh":"100vh";
   for(let i=0;i<n;i++){
     const d=document.createElement("div"); d.className="cam";
@@ -429,6 +440,7 @@ async function tick(){
     {k:"House",v:kw(n.load),tone:"load",s:n.used_today!=null?n.used_today.toFixed(1)+" kWh today":""},
     {k:"Battery power",v:kw(b==null?null:Math.abs(b)),tone:b==null?"fg":b>50?"batt":b<-50?"warn":"fg",s:b==null?"":b>50?"charging":b<-50?"discharging":"idle"}];
   if(!(d.generator==="none"&&!(n.gen>0)))solarTiles.push({k:"Generator",v:(n.gen||0)>50?kw(n.gen):"Off",tone:"gen",s:""});
+  $("wrap").classList.toggle("stack",d.portrait_cams==="stacked");     // cameras on a screen on its side (setup: Screen)
   const mainPanel=panelsFrom(d); showPanel();
   chart(d.series||{});
   weather(d.weather,{days:d.wx_days,page:d.wx_page});
