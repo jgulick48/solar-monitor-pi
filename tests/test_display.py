@@ -9,6 +9,7 @@ import re
 import sys
 import tempfile
 import threading
+import pathlib
 import unittest
 import urllib.error
 import urllib.parse
@@ -420,6 +421,27 @@ class Display(unittest.TestCase):
         form2 = dict(form, cam1_remove="1")
         post(form2).read()
         self.assertEqual([c["name"] for c in display.load(stack)["cameras"]], ["Door"])
+
+
+class PanelTilesFit(unittest.TestCase):
+    """A module's tiles hold text of any length in a box of fixed height: the page sizes them to fit."""
+    PAGE = (pathlib.Path(__file__).resolve().parent.parent / "setup" / "display.html").read_text()
+
+    def test_tiles_are_refitted_wherever_their_room_changes(self):
+        self.assertIn("function fitTiles(box,g)", self.PAGE)
+        show = self.PAGE.split("function showPanel(){", 1)[1].split("\nsetInterval", 1)[0]
+        self.assertIn("fitPanels();", show)                                      # a panel takes its turn
+        notes = self.PAGE.split('$("notes").innerHTML="";', 1)[1].split("\n", 2)
+        self.assertIn("fitPanels();", notes[1])                                  # the notes took or gave height
+        self.assertIn('addEventListener("resize",fitPanels)', self.PAGE)
+
+    def test_the_panel_grid_has_a_height_to_be_measured_against(self):
+        rule = self.PAGE.split("#mpanel .g{", 1)[1].split("}", 1)[0]
+        for part in ("flex:1", "min-height:0", "overflow:hidden", "var(--ms,1)"):
+            self.assertIn(part, rule)
+        value = self.PAGE.split("#mpanel .tile .v,#mtiles .tile .v{", 1)[1].split("}", 1)[0]
+        self.assertIn("white-space:nowrap", value)      # so a value too wide is measurable, not wrapped to a taller tile
+        self.assertIn("var(--ms,1)", value)
 
 
 if __name__ == "__main__":
