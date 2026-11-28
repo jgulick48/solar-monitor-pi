@@ -456,6 +456,16 @@ class Rotation(unittest.TestCase):
         self.assertEqual(display.rotation({}), "0")
         self.assertEqual([display.transform(r) for r, _ in display.ROTATIONS], ["normal", "90", "180", "270"])
 
+    def test_the_choices_say_their_degrees(self):
+        self.assertEqual([t.split(" ")[0] for _, t in display.ROTATIONS], ["0°", "90°", "180°", "270°"])
+
+    def test_a_screen_on_its_side_keeps_the_cameras_shape(self):
+        page = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "setup", "display.html")).read()
+        portrait = page.split("@media (orientation:portrait){", 1)[1].split("</style>", 1)[0]
+        self.assertIn("grid-template-rows:28.125vw calc(100vh - 28.125vw)", portrait)   # two 16:9 pictures side by side
+        self.assertIn("solar-cam video{object-fit:contain}", portrait)                  # another shape: whole, not cropped
+        self.assertEqual(50 * 9 / 16, 28.125)
+
     def test_the_kiosk_sets_mode_and_turn_together(self):
         calls, orig = [], display.screens
         display.screens = lambda: [{"output": "HDMI-A-1", "name": "TV", "preferred": (1920, 1080), "mode": (1920, 1080)}]

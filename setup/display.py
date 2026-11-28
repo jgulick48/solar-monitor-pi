@@ -62,8 +62,8 @@ DEFAULTS = {"enabled": True, "off_from": "", "off_to": "", "cameras": [],
 PANEL_SECONDS = (10, 15, 20, 30, 60)
 # The picture's rotation, for a screen mounted on its side or upside down: (degrees, shown in setup). The value is
 # wlr-randr's --transform (0 is "normal"). Which way 90 turns is the compositor's; setup says to try the other one.
-ROTATIONS = (("0", "As it is (not turned)"), ("90", "On its side (a quarter turn)"), ("180", "Upside down"),
-             ("270", "On its side, the other way"))
+ROTATIONS = (("0", "0° (not turned)"), ("90", "90° (on its side)"), ("180", "180° (upside down)"),
+             ("270", "270° (on its side, the other way)"))
 
 
 def rotation(d):

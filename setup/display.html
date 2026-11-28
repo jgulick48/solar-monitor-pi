@@ -89,8 +89,11 @@ padding:calc(var(--u)*.8) calc(var(--u)*1);min-height:calc(var(--u)*7);border-le
 #wrap.rtl #tiles{direction:rtl}#wrap.rtl #tiles .tile{direction:ltr}
 /* A screen on its side: cameras side by side on top, the figures below */
 @media (orientation:portrait){:root{--u:min(1.9vw,1.15vh)}
-#wrap,#wrap.swap,#wrap.nocam,#wrap.swap.nocam{grid-template-columns:100vw;grid-template-rows:34vh 66vh}
-#wrap.nocam{grid-template-rows:0 100vh}#wrap.swap{grid-template-rows:66vh 34vh}#wrap.swap.nocam{grid-template-rows:100vh 0}
+/* the camera row is as tall as two 16:9 pictures side by side (each half the width), and a picture of another shape
+   is shown whole inside its place: nothing is cropped or stretched. The figures get the rest of the height. */
+#wrap,#wrap.swap,#wrap.nocam,#wrap.swap.nocam{grid-template-columns:100vw;grid-template-rows:28.125vw calc(100vh - 28.125vw)}
+#wrap.nocam{grid-template-rows:0 100vh}#wrap.swap{grid-template-rows:calc(100vh - 28.125vw) 28.125vw}#wrap.swap.nocam{grid-template-rows:100vh 0}
+solar-cam video{object-fit:contain}
 #wrap.nocam #tiles{grid-template-columns:repeat(3,1fr)}#wrap.nocam #soc{grid-row:span 2}
 #cams{grid-template-rows:100% !important;grid-auto-flow:column;grid-auto-columns:1fr;height:100%;min-height:0}
 #info{height:100%}#wrap:not(.nocam) #wxhours{display:grid}}
