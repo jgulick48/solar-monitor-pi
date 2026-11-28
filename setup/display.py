@@ -58,12 +58,24 @@ DEFAULTS = {"enabled": True, "off_from": "", "off_to": "", "cameras": [],
             # chart's place every panel_s seconds
             "main": "solar", "panel_s": 15,
             # the picture turned for a screen mounted on its side or upside down (ROTATIONS)
-            "rotate": "0"}
+            "rotate": "0",
+            # on a screen on its side, the two cameras side by side or one on top of the other (PORTRAIT_CAMS)
+            "portrait_cams": "side"}
 PANEL_SECONDS = (10, 15, 20, 30, 60)
 # The picture's rotation, for a screen mounted on its side or upside down: (degrees, shown in setup). The value is
 # wlr-randr's --transform (0 is "normal"). Which way 90 turns is the compositor's; setup says to try the other one.
 ROTATIONS = (("0", "0° (not turned)"), ("90", "90° (on its side)"), ("180", "180° (upside down)"),
              ("270", "270° (on its side, the other way)"))
+
+
+# Where the two cameras go on a screen on its side: side by side on top (small, most room for the figures), or one
+# on top of the other at the full width (big, the figures in what is left below).
+PORTRAIT_CAMS = (("side", "Side by side"), ("stacked", "One on top of the other"))
+
+
+def portrait_cams(d):
+    v = (d or {}).get("portrait_cams")
+    return v if v in dict(PORTRAIT_CAMS) else "side"
 
 
 def rotation(d):
@@ -689,7 +701,7 @@ def data(stack, site):
                              "dull_days": look["dull_days"], "short_kwh": look["short_kwh"],
                              "generator_hours": look["generator_hours"], "checklist": look["checklist"]},
         "weather": None, "wx_days": 7, "wx_page": 8,    # weather: the weather module (when it's on)
-        "main": d.get("main", "solar"), "panel_s": d.get("panel_s", 15), "panels": _module_panels(stack, site),
+        "main": d.get("main", "solar"), "panel_s": d.get("panel_s", 15), "portrait_cams": portrait_cams(d), "panels": _module_panels(stack, site),
         **_module_display(stack, site, now),
     }
 

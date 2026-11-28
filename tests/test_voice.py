@@ -140,6 +140,15 @@ class Voice(unittest.TestCase):
         finally:
             solar_web.subprocess.run = orig_run
         self.assertEqual(display.load(self.stack)["rotate"], "90")
+        self.assertEqual(display.load(self.stack)["portrait_cams"], "side")
+        solar_web.subprocess.run = lambda cmd, **k: subprocess.CompletedProcess(cmd, 0, "", "")
+        try:
+            solar_web.apply_display({"display_enabled": "1", "portrait_cams": "stacked"})
+            solar_web.apply_display({"display_enabled": "1"})
+        finally:
+            solar_web.subprocess.run = orig_run
+        self.assertEqual(display.load(self.stack)["portrait_cams"], "stacked")
+        self.assertIn("<option value='stacked' selected>", solar_web.setup_page(solar_web.load_site()))
         self.assertIn("<option value='90' selected>", solar_web.setup_page(solar_web.load_site()))
 
 

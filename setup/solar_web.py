@@ -393,7 +393,8 @@ def apply_display(form):
          "sound_quiet": form.get("sound_quiet") == "1",       # the camera settings: the cameras module
          "main": form.get("display_main") if form.get("display_main") in [k for k, _ in main_choices()] else "solar",
          "panel_s": int(form["panel_s"]) if str(form.get("panel_s", "")).isdigit() and int(form["panel_s"]) in display.PANEL_SECONDS else 15,
-         "rotate": display.rotation({"rotate": form.get("rotate", cur.get("rotate", "0"))})}
+         "rotate": display.rotation({"rotate": form.get("rotate", cur.get("rotate", "0"))}),
+         "portrait_cams": display.portrait_cams({"portrait_cams": form.get("portrait_cams", cur.get("portrait_cams"))})}
     def run(cmd):
         try:
             return subprocess.run(cmd, capture_output=True, text=True)
@@ -796,7 +797,11 @@ def setup_page(site, error="", done=None, error_field="", form=None, module_msgs
 <label><input type="checkbox" name="display_enabled" value="1" style="width:auto"{' checked' if dsp['enabled'] else ''}> Show the dashboard on a screen plugged into the HDMI port</label>
 <label>Picture turned <select name="rotate">{''.join(f"<option value='{k}'{' selected' if display.rotation(dsp) == k else ''}>{html.escape(t)}</option>" for k, t in display.ROTATIONS)}</select></label>
 <small>For a screen mounted on its side or upside down. The picture turns a few seconds after saving. On its side the
-cameras go on top, side by side and in their own shape, with the figures below. If 90° comes out the wrong way up, choose 270°.</small>
+cameras go on top in their own shape, with the figures below. If 90° comes out the wrong way up, choose 270°.</small>
+<label>Cameras on a screen on its side <select name="portrait_cams">{''.join(f"<option value='{k}'{' selected' if display.portrait_cams(dsp) == k else ''}>{html.escape(t)}</option>" for k, t in display.PORTRAIT_CAMS)}</select></label>
+<small>Side by side keeps the cameras small and leaves most of the screen for the figures. One on top of the other shows each
+camera at the screen's full width, with the figures smaller in what is left below (on a tall screen such as 16:9 or 16:10; a
+squarer screen stays side by side).</small>
 {power_fields(dsp)}
 <p style="margin-top:16px"><b>Panels</b> <small style="display:inline">the main panel's tiles stay on screen; the other panels
 (the solar chart, and modules such as Boiler and Propane) take turns in the chart's place, and one with an alert comes first</small></p>

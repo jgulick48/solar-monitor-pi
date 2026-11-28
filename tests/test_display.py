@@ -466,6 +466,19 @@ class Rotation(unittest.TestCase):
         self.assertIn("solar-cam video{object-fit:contain}", portrait)                  # another shape: whole, not cropped
         self.assertEqual(50 * 9 / 16, 28.125)
 
+    def test_cameras_side_by_side_or_stacked_on_a_screen_on_its_side(self):
+        self.assertEqual(display.DEFAULTS["portrait_cams"], "side")
+        self.assertEqual([display.portrait_cams({"portrait_cams": v}) for v in ("side", "stacked", "x", None)],
+                         ["side", "stacked", "side", "side"])
+        page = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "setup", "display.html")).read()
+        css = page.split("@media (orientation:portrait) and (max-aspect-ratio:2/3){", 1)[1].split("</style>", 1)[0]
+        self.assertIn("#wrap.stack:not(.nocam){", css)
+        self.assertIn("grid-template-rows:112.5vw calc(100vh - 112.5vw)", css)       # two 16:9 pictures, full width
+        self.assertIn("grid-template-rows:56.25vw calc(100vh - 56.25vw)", css)       # one
+        self.assertEqual((2 * 100 * 9 / 16, 100 * 9 / 16), (112.5, 56.25))
+        self.assertIn('classList.toggle("stack",d.portrait_cams==="stacked")', page)
+        self.assertIn('classList.toggle("one",n===1)', page)
+
     def test_the_kiosk_sets_mode_and_turn_together(self):
         calls, orig = [], display.screens
         display.screens = lambda: [{"output": "HDMI-A-1", "name": "TV", "preferred": (1920, 1080), "mode": (1920, 1080)}]
