@@ -63,8 +63,15 @@ padding:calc(var(--u)*.8) calc(var(--u)*1);min-height:calc(var(--u)*7);border-le
 #mpanel.warn{border-left-color:var(--warn)}#mpanel.bad{border-left-color:var(--bad)}
 #mpanel .hd{display:flex;gap:calc(var(--u)*1.2);align-items:baseline;font-size:calc(var(--u)*1.3);font-weight:600}
 #mpanel .hd span{font-weight:400;color:var(--muted);font-size:calc(var(--u)*1.05)}#mpanel.bad .hd span{color:var(--bad)}#mpanel.warn .hd span{color:var(--warn)}
-#mpanel .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(var(--u)*12),1fr));gap:calc(var(--u)*.8);align-content:start}
+#mpanel .g{flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(var(--u)*12*var(--ms,1)),1fr));gap:calc(var(--u)*.8*var(--ms,1));align-content:start}
 #mpanel .tile,#mtiles .tile{background:var(--bg)}#mtiles .tile{background:var(--panel)}
+/* A module's tiles are sized by --ms, which fitTiles() steps down until every row is inside the panel and no value
+   runs past its tile (a module's values are text of any length: "112° / 104°", "24k BTU/h"). The line under a value wraps. */
+#mpanel .tile,#mtiles .tile{padding:calc(var(--u)*.7*var(--ms,1)) calc(var(--u)*1*var(--ms,1))}
+#mpanel .tile .k,#mtiles .tile .k{font-size:calc(var(--u)*1.05*var(--ms,1))}
+#mpanel .tile .v,#mtiles .tile .v{font-size:calc(var(--u)*2.7*var(--ms,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mpanel .tile .s,#mtiles .tile .s{font-size:calc(var(--u)*1*var(--ms,1));white-space:normal}
+#mpanel .pbar,#mtiles .pbar{height:calc(var(--u)*.6*var(--ms,1));margin-top:calc(var(--u)*.4*var(--ms,1))}
 .pbar{height:calc(var(--u)*.6);border-radius:calc(var(--u)*.3);background:var(--line);margin-top:calc(var(--u)*.4);overflow:hidden}
 .pbar i{display:block;height:100%;background:var(--batt)}
 #rotdots{display:none;justify-content:center;gap:calc(var(--u)*.35);margin-top:calc(var(--u)*-.6)}#rotdots.on{display:flex}
@@ -338,6 +345,18 @@ function tileHtml(t){
     (t.bar!=null?`<div class="pbar"><i style="width:${t.bar}%;background:${t.tone==="bad"?"var(--bad)":t.tone==="warn"?"var(--warn)":"var(--batt)"}"></i></div>`:"")+
     `<div class="s">${esc(t.s||"")}</div></div>`;
 }
+// Step a module's tiles down in size until they fit: every row inside the box (the panel in the chart's place has
+// only the height the chart had) and every value inside its tile. Smaller tiles also fit more to a row.
+function fitTiles(box,g){
+  if(!g||!g.children.length||!g.clientWidth)return;
+  for(let s=1;;s=Math.round((s-.05)*100)/100){
+    box.style.setProperty("--ms",s);
+    const over=g.scrollHeight>g.clientHeight+1||[...g.querySelectorAll(".v")].some(e=>e.scrollWidth>e.clientWidth+1);
+    if(!over||s<=.45)break;
+  }
+}
+function fitPanels(){ fitTiles($("mtiles"),$("mtiles")); fitTiles($("mpanel"),$("mpanel").querySelector(".g")); }
+addEventListener("resize",fitPanels);
 function panelsFrom(d){
   const panels=d.panels||[], main=panels.find(p=>p.id===d.main);
   mainId=main?main.id:"solar"; rotSecs=Math.max(5,+d.panel_s||15);
@@ -372,6 +391,7 @@ function showPanel(){
   }
   const dots=$("rotdots"); dots.classList.toggle("on",rotList.length>1);
   dots.innerHTML=rotList.length>1?rotList.map((x,i)=>`<b class="${i===rotIdx?"on":x.level||""}"></b>`).join(""):"";
+  fitPanels();
 }
 setInterval(()=>{if(rotList.length>1&&Date.now()-rotAt>=rotSecs*1000)nextPanel()},1000);
 async function tick(){
@@ -420,6 +440,7 @@ async function tick(){
       text:a.event+(until&&!isNaN(until)?" until "+until.toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit"}):"")});
   }
   $("notes").innerHTML="";for(const a of notes){const e=document.createElement("div");e.className="note "+(a.level||"");e.textContent=a.text;$("notes").appendChild(e)}
+  fitPanels();        // after the notes: they take height from the panel
   const age=n.age; $("upd").textContent=age==null?"No inverter data":"Inverter data "+(age<90?"live":Math.round(age/60)+" min old");
   // too much for the screen (long notes, a small screen): the hourly weather row goes first
   $("wx").classList.remove("tight");
