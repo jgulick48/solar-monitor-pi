@@ -392,7 +392,8 @@ def apply_display(form):
          "volume": max(0, min(100, int(form.get("volume") or 70) if str(form.get("volume") or "70").isdigit() else 70)),
          "sound_quiet": form.get("sound_quiet") == "1",       # the camera settings: the cameras module
          "main": form.get("display_main") if form.get("display_main") in [k for k, _ in main_choices()] else "solar",
-         "panel_s": int(form["panel_s"]) if str(form.get("panel_s", "")).isdigit() and int(form["panel_s"]) in display.PANEL_SECONDS else 15}
+         "panel_s": int(form["panel_s"]) if str(form.get("panel_s", "")).isdigit() and int(form["panel_s"]) in display.PANEL_SECONDS else 15,
+         "rotate": display.rotation({"rotate": form.get("rotate", cur.get("rotate", "0"))})}
     def run(cmd):
         try:
             return subprocess.run(cmd, capture_output=True, text=True)
@@ -779,6 +780,9 @@ def setup_page(site, error="", done=None, error_field="", form=None, module_msgs
 <p><small>Screen: {html.escape(display.screen_line())}. The picture size comes from the screen itself (its EDID);
 4K TVs are run at 1920x1080, which they scale up.</small></p>
 <label><input type="checkbox" name="display_enabled" value="1" style="width:auto"{' checked' if dsp['enabled'] else ''}> Show the dashboard on a screen plugged into the HDMI port</label>
+<label>Picture turned <select name="rotate">{''.join(f"<option value='{k}'{' selected' if display.rotation(dsp) == k else ''}>{html.escape(t)}</option>" for k, t in display.ROTATIONS)}</select></label>
+<small>For a screen mounted on its side or upside down. The picture turns a few seconds after saving, and on its side the
+cameras go on top with the figures below. If it comes out the wrong way up, choose the other one.</small>
 {power_fields(dsp)}
 <p style="margin-top:16px"><b>Panels</b> <small style="display:inline">the main panel's tiles stay on screen; the other panels
 (the solar chart, and modules such as Boiler and Propane) take turns in the chart's place, and one with an alert comes first</small></p>
