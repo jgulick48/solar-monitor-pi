@@ -25,7 +25,7 @@ views:
           - type: markdown
             grid_options: {columns: full}
             content: >-
-              <ha-alert alert-type="{{ 'warning' if is_state('sensor.site_generator_advice', 'warn') else 'success' }}">
+              <ha-alert alert-type="{{ 'warning' if is_state('sensor.site_generator_advice', 'warn') else 'info' if is_state('sensor.site_generator_advice', 'expect') else 'success' }}">
               {{ state_attr('sensor.site_generator_advice', 'advice_text') }}</ha-alert>
             visibility:
               - condition: state
@@ -237,6 +237,8 @@ views:
                 name: No data
               - entity: automation.solar_start_the_generator
                 name: Start the generator
+              - entity: automation.solar_the_generator_is_expected_to_run
+                name: Generator expected to run (auto-start)
               - entity: automation.solar_daily_summary
                 name: Daily summary
               - entity: automation.solar_backup_overdue

@@ -87,7 +87,7 @@ def build(stack):
                     "<ha-alert alert-type=\"warning\">{{ a }}</ha-alert>{% endfor %}",
          "visibility": [{"condition": "numeric_state", "entity": "sensor.site_alerts", "above": 0}]},
         {"type": "markdown", "grid_options": {"columns": "full"},
-         "content": "<ha-alert alert-type=\"{{ 'warning' if is_state('sensor.site_generator_advice', 'warn') else 'success' }}\">"
+         "content": "<ha-alert alert-type=\"{{ 'warning' if is_state('sensor.site_generator_advice', 'warn') else 'info' if is_state('sensor.site_generator_advice', 'expect') else 'success' }}\">"
                     "{{ state_attr('sensor.site_generator_advice', 'advice_text') }}</ha-alert>",
          "visibility": [{"condition": "state", "entity": "sensor.site_generator_advice", "state_not": s}
                         for s in ("none", "info", "unavailable", "unknown")]},

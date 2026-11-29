@@ -290,7 +290,7 @@ rest:
         json_attributes: [alerts]
       - name: Site generator advice
         unique_id: site_generator_advice
-        # none (no hand-started generator), info (daytime), ok or warn
+        # none (no generator), info (daytime), ok, warn (hand-started: start it) or expect (auto-start: it will run)
         value_template: "{{ value_json.advice }}"
         icon: mdi:engine
         json_attributes: [advice_text, advice_need_kwh, advice_run_hours, advice_empty_at, sunset, generator_mode, advice_phase]
@@ -514,6 +514,11 @@ rest:
         value_template: "{{ value_json.generator_needed }}"
         device_class: problem
         icon: mdi:engine
+      - name: Site generator expected
+        unique_id: site_generator_expected
+        # an auto-start generator: the battery won't last until the sun is back, so the inverter will start it
+        value_template: "{{ value_json.generator_expected | default(false) }}"
+        icon: mdi:engine-outline
 
 script:
   solar_notify:
@@ -929,6 +934,31 @@ automation:
           tag: generator
           title: Start the generator
           message: "{{ state_attr('sensor.site_generator_advice', 'advice_text') }}"
+
+  # Auto-start generator: the same estimate, as something to expect rather than something to do. Said once when it
+  # has held for 10 minutes; withdrawn when the estimate improves or the generator runs.
+  - id: solar_generator_expected
+    alias: "Solar: the generator is expected to run"
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.site_generator_expected
+        to: "on"
+        for: "00:10:00"
+        id: "on"
+      - trigger: state
+        entity_id: binary_sensor.site_generator_expected
+        from: "on"
+        to: "off"
+        id: "off"
+    actions:
+      - action: script.solar_notify
+        data:
+          tag: generator_expected
+          priority: info
+          title: The generator will probably run
+          message: >-
+            {% if trigger.id != 'off' %}{{ state_attr('sensor.site_generator_advice', 'advice_text') }}{% else %}clear{% endif %}
 
   # Solar to spare (battery full, at least 1 kW beyond the house's use for an hour): only if the owner asked for it
   # on the setup page, and once a day.
