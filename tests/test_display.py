@@ -178,6 +178,25 @@ class Display(unittest.TestCase):
         self.assertIn("now", display.generator_advice(SITE, {"soc": 40, "load_avg_3d": 800}, late, DENVER)["text"])
         self.assertIsNone(display.generator_advice(SITE, {"soc": None}, eve, DENVER))
 
+    def test_auto_start_generator_gets_the_estimate_not_the_order(self):
+        auto = dict(SITE, generator="automatic", charger_amps="40")
+        noon = dt.datetime(2026, 11, 21, 12, 0, tzinfo=DENVER)
+        self.assertEqual(display.generator_advice(auto, {"soc": 50, "load_avg_3d": 800}, noon, DENVER)["level"], "info")
+        eve = dt.datetime(2026, 11, 21, 15, 0, tzinfo=DENVER)
+        a = display.generator_advice(auto, {"soc": 50, "load_avg_3d": 800}, eve, DENVER)
+        hand = display.generator_advice(SITE, {"soc": 50, "load_avg_3d": 800}, eve, DENVER)
+        self.assertEqual((a["level"], hand["level"]), ("expect", "warn"))
+        self.assertTrue(a["text"].startswith("The generator will probably run: at the usual use the battery reaches 25% about "), a["text"])
+        self.assertIn("before the sun is back. About ", a["text"])
+        self.assertNotIn("Start the generator", a["text"])
+        self.assertNotIn("charger", a["text"])                       # no "run it N hours": the inverter stops it
+        self.assertIsNone(a["run_hours"])
+        self.assertEqual((a["need_kwh"], a["empty_at"], a["sunrise_soc"]), (hand["need_kwh"], hand["empty_at"], hand["sunrise_soc"]))
+        ok = display.generator_advice(auto, {"soc": 95, "load_avg_3d": 800}, eve, DENVER)
+        self.assertEqual(ok["level"], "ok")
+        self.assertIn("No generator needed tonight: about 54% at sunrise", ok["text"])
+        self.assertIsNone(display.generator_advice(dict(SITE, generator="none"), {"soc": None}, eve, DENVER))
+
     def test_generator_run_time_with_a_chargeverter(self):
         """With the Chargeverter's amps set, the advice says how long to run the generator: the kWh needed over
         amps x the battery's voltage, rounded up to 15 minutes."""

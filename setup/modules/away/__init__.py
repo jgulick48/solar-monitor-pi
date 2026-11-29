@@ -258,7 +258,7 @@ def every_minute(stack, data=None, now=None, send=None):
         floor = 25.0
     adv = data.get("advice") or {}
     got = engine.battery_rule(st, s, vals.get("soc") if fresh else None, floor, now,
-                              adv.get("text", "") if adv.get("level") == "warn" else "")
+                              adv.get("text", "") if adv.get("level") in ("warn", "expect") else "")
     if got:
         send("away_battery", "Battery getting low, nobody there", got[1] if got[0] == "raise" else "clear", "warning")
         msgs.append("away: battery warning" if got[0] == "raise" else "away: battery warning cleared")

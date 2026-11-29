@@ -63,7 +63,9 @@ With a screen on the HDMI port the Pi shows a dashboard, laid out for 1920x1080:
 - **Notes**: dongles offline, inverter faults, low battery and, for a hand-started generator, from mid-afternoon on
   whether the battery lasts until the sun is back ("Start the generator before dark: ... about 4.2 kWh more is
   needed"), from the house's expected use and the solar forecast: a dull day tomorrow counts too
-  ("tomorrow looks dull (about 6 kWh of solar expected) ...").
+  ("tomorrow looks dull (about 6 kWh of solar expected) ..."). For an auto-start generator the same estimate is a
+  plain note of what to expect: "The generator will probably run: at the usual use the battery reaches 25% about
+  02:15, before the sun is back. About 4.2 kWh more is needed."
 - **Any screen**: the screen mode comes from the TV's EDID: its own preferred mode, except that screens bigger than
   1920x1200 (4K TVs) run at 1920x1080, which the Pi handles much better with cameras and the TV scales up. The layout
   scales with the tighter of width and height, so 4:3, 16:10, 21:9 and 720p/768p screens fit, and a screen on its
@@ -191,7 +193,8 @@ Home Assistant comes with a **Solar** dashboard in the sidebar and alerts, from 
   all inverters, so they don't depend on the inverters' own entity names.
 - **Alerts**: battery low (5 min), inverter fault, dongle offline (10 min), no data (10 min) and, for a hand-started
   generator, *start the generator* (mid-afternoon, again 30 minutes before sunset if it hasn't been started; cleared
-  when it runs). Each one shows in Home Assistant's notifications and on every phone signed in with the **Home
+  when it runs); for an auto-start generator, one *the generator will probably run* notice instead (information
+  only, no reminders, withdrawn when the estimate improves or it starts). Each one shows in Home Assistant's notifications and on every phone signed in with the **Home
   Assistant app** (the alert is withdrawn from the phone once it clears). They can be switched off on the dashboard.
 - **Daily summary** (setup page, *Daily summary*: on/off and time, default midnight): "24 kWh solar, 21 kWh used,
   battery down to 38%, generator 1.5 h (6.0 kWh). Today: about 13 kWh of solar expected." Sent before 06:00 it covers
@@ -432,7 +435,9 @@ seconds, so a shorter surge isn't seen.
 
 The generator is an optional feature (setup page: *Optional features* → *Generator*; on unless the site had chosen "No
 generator"). Its section says how it is started (by hand or auto-start from the dry contact), its size and fuel; the
-start-the-generator advice on the wall display is for a generator started by hand. Turning it off is what "No generator"
+start-the-generator advice on the wall display is for a generator started by hand; an auto-start generator gets the
+same overnight estimate as "The generator will probably run ..." (it counts down to the *Low battery alert* level,
+so set that near the inverter's own generator start level; Home Assistant has *Site generator expected*). Turning it off is what "No generator"
 was: no generator tile or advice, no log or reminders.
 
 **When to stop it.** While a hand-started generator runs, the box repeats the same overnight calculation from the

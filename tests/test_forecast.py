@@ -50,6 +50,10 @@ class Forecast(unittest.TestCase):
         self.assertIn("tomorrow looks dull", dull["text"])
         self.assertTrue(dull["empty_at"].endswith("tomorrow"))
         self.assertGreater(dull["need_kwh"], 0.5)
+        auto = display.generator_advice(dict(SITE, generator="automatic"), vals, eve, DENVER, fake_forecast([5, 0.3, 5], eve))
+        self.assertEqual(auto["level"], "expect", auto["text"])
+        self.assertIn("The generator will probably run: tomorrow looks dull (about ", auto["text"])
+        self.assertEqual(auto["text"].count("Tomorrow"), 0)           # the dull day is already in the sentence
         # running out overnight is still the first message, whatever tomorrow brings
         low = display.generator_advice(SITE, {"soc": 45, "load_avg_3d": 800}, eve, DENVER, fake_forecast([5, 5, 5], eve))
         self.assertEqual(low["level"], "warn")

@@ -237,6 +237,10 @@ to refill by the hours it ran.</small>
 <input name='charger_amps' type='text' value='{html.escape(str(site.get('charger_amps', '')))}' inputmode='decimal' placeholder='e.g. 40'></label>
 <small>The current it's set to charge the battery at. With it, the advice to start the generator also says how long to
 run it: the kWh needed divided by the charger's power (amps &times; the battery's voltage).</small>
+<small>Started by hand: from mid-afternoon the box says whether to start it before dark. Auto-start: the box only
+tells you what to expect ("The generator will probably run ..."), on the wall display and once as a notification;
+it counts down to the <i>Low battery alert</i> level under Batteries, so set that near the inverter's own generator
+start level.</small>
 <label><input type="checkbox" name="gen_notify_runs" value="1" style="width:auto"{' checked' if s['notify_runs'] else ''}> Tell me when the generator has started and when it has stopped</label>
 <small>The stop notice has how long it ran, the energy, the fuel it used and what is left, and says if it stopped
 before the battery had enough.</small>

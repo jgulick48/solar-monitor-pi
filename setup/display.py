@@ -354,7 +354,9 @@ def drained_at(load, start, kwh, limit_h=240):
 
 
 def generator_advice(site, now_vals, now, tz, fc=None, load=None, force=False):
-    """For a hand-started generator: will the battery last until the sun is back?
+    """Will the battery last until the sun is back? For a generator started by hand the answer is advice ("Start
+    the generator ...", level "warn"); for an auto-start generator it is an estimate ("The generator will probably
+    run ...", level "expect"): nobody has to do anything, so it never asks for a start or reminds.
     With a solar forecast the battery is simulated in 15-minute steps (forecast solar against the
     expected use) until the next sunset after tomorrow's sunrise, so a cloudy tomorrow counts.
     Without one, solar is assumed to carry the load from 2 h after sunrise.
@@ -417,10 +419,18 @@ def generator_advice(site, now_vals, now, tz, fc=None, load=None, force=False):
             "need_kwh": round(need, 1), "forecast_tomorrow_kwh": fsum and fsum["tomorrow"],
             "sunrise": hm(next_rise, site), "sunrise_soc": rise_soc,
             "lowest_kwh": round(lowest, 2)}          # the lowest the battery gets above the alert level (below 0: short)
-    run = charger_run(site, need, now_vals.get("vbat"))
+    auto = site.get("generator") == "automatic"
+    run = None if auto else charger_run(site, need, now_vals.get("vbat"))
     base.update(run_hours=run and run["hours"], charge_kw=run and run["kw"])
     run_txt = f" {run['text']}" if run else ""
     when = "now" if now >= sset - dt.timedelta(minutes=30) or now < rise else f"before dark ({hm(sset, site)})"
+    if auto and empty_at is not None:                 # the inverter starts it: say what to expect, ask for nothing
+        why = (f"at the usual use the battery reaches {floor:.0f}% about {_hhmm(empty_at, now, site)}, before the sun is back"
+               if empty_at < next_rise + dt.timedelta(hours=2) else
+               f"tomorrow looks dull (about {fsum['tomorrow']:.0f} kWh of solar expected), so at the usual use the "
+               f"battery reaches {floor:.0f}% about {_hhmm(empty_at, now, site)}")
+        return dict(base, level="expect", text=(f"The generator will probably run: {why}. About {need:.1f} kWh more is "
+                                                f"needed.{tomorrow_txt if empty_at < next_rise + dt.timedelta(hours=2) else ''}"))
     if empty_at is not None and empty_at < next_rise + dt.timedelta(hours=2):
         return dict(base, level="warn", text=(f"Start the generator {when}: at the usual use the battery reaches "
                                               f"{floor:.0f}% about {_hhmm(empty_at, now, site)}, before the sun is back. "
@@ -655,9 +665,12 @@ def data(stack, site):
         pass
     fc = load_forecast(stack)
     load_fn, load_method = loadprofile.predictor(stack, tzname, vals.get("load_avg_3d") or vals.get("load_avg_24h"))
-    advice = generator_advice(site, vals, now, tz, fc, load_fn) if site.get("generator") == "manual" else None
-    if site.get("generator") == "manual":           # while it runs: how much longer, or that it can be shut down
+    gen_mode = site.get("generator")
+    advice = generator_advice(site, vals, now, tz, fc, load_fn) if gen_mode in ("manual", "automatic") else None
+    if gen_mode == "manual":                        # while it runs: how much longer, or that it can be shut down
         advice = generator_stop_advice(site, vals, now, tz, fc, load_fn) or advice
+    elif gen_mode == "automatic" and (vals.get("gen") or 0) >= GEN_RUNNING_W:
+        advice = None                               # an auto-start generator is running: the inverter decides the rest
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     so_far = _cached(f"soc_high_{midnight.date()}", 300, lambda: vm_at(
         f"max_over_time((max(lxp_soc))[{max(60, int((now - midnight).total_seconds()))}s])", now.timestamp()))
@@ -893,6 +906,8 @@ def ha_status(stack, site):
         "battery_at_sunrise": adv.get("sunrise_soc"), "sunrise": adv.get("sunrise"),
         # "needed" is the start reminder: not while it's running and being told how much longer
         "generator_needed": adv.get("level") == "warn" and adv.get("phase") != "run",
+        # an auto-start generator: the battery won't last until the sun is back, so expect it to run (nothing to do)
+        "generator_expected": adv.get("level") == "expect",
         "advice_phase": adv.get("phase") or "", "generator_can_stop": adv.get("phase") == "stop",
         # spare solar now (W; 0 when there's none or it hasn't started yet), until when, and whether to notify
         "spare_power": int((d.get("spare") or {}).get("kw", 0) * 1000) if (d.get("spare") or {}).get("now") else 0,

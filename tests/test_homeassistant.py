@@ -74,7 +74,26 @@ class HomeAssistant(unittest.TestCase):
 
     def test_no_generator(self):
         s = display.ha_status(self.stack, dict(SITE, generator="none"))
-        self.assertEqual((s["advice"], s["generator_needed"]), ("none", False))
+        self.assertEqual((s["advice"], s["generator_needed"], s["generator_expected"]), ("none", False, False))
+
+    def test_auto_start_generator_is_expected_never_needed(self):
+        """An auto-start generator gets the estimate ("expect"), not "start the generator" or its reminders."""
+        s = display.ha_status(self.stack, dict(SITE, generator="automatic"))
+        self.assertIn(s["advice"], ("info", "ok", "expect"))
+        self.assertIs(s["generator_needed"], False)
+        self.assertEqual(s["generator_expected"], s["advice"] == "expect")
+        FakeVM.values.update({"max(lxp_soc)": 27})          # nearly at the alert level: it won't last the night
+        display._cache.clear()
+        s = display.ha_status(self.stack, dict(SITE, generator="automatic"))
+        if s["advice"] != "info":                            # the test runs at any time of day: daytime says "info"
+            self.assertEqual((s["advice"], s["generator_needed"], s["generator_expected"]), ("expect", False, True))
+            self.assertTrue(s["advice_text"].startswith("The generator will probably run"))
+        pkg = load_yaml(os.path.join(SEED, "packages", "solar_monitor.yaml"))
+        a, = [x for x in pkg["automation"] if x["id"] == "solar_generator_expected"]
+        self.assertEqual({t["entity_id"] for t in a["triggers"]}, {"binary_sensor.site_generator_expected"})
+        self.assertEqual((a["actions"][0]["data"]["tag"], a["actions"][0]["data"]["priority"]), ("generator_expected", "info"))
+        import notify
+        self.assertEqual(notify.TAG_PRIORITY["generator_expected"], "info")
 
     def test_package_matches_api(self):
         """Every value_template key and attribute the package reads exists in /api/ha."""
