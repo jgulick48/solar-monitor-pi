@@ -48,7 +48,7 @@ class Schematic(unittest.TestCase):
         self.assertEqual(board.count('{"1": "HC_LED", "2": "HC_B", "3": "GND", "4": "HEAT_GPIO46"}'), 4)
         self.assertEqual(board.count('{"1": "HC_A", "3": "HC_B"}'), 2)
         self.assertEqual(len(re.findall(r'resistor\("R9", "10k", [^"\n]+"HC_A", "HC_LED"', board)), 4)
-        self.assertEqual(len(re.findall(r'resistor\("R10", "10k", [^"\n]+"HEAT_GPIO46", "3V3"', board)), 4)
+        self.assertEqual(len(re.findall(r'resistor\("R10", "47k", [^"\n]+"HEAT_GPIO46", "3V3"', board)), 4)
         self.assertEqual(len(re.findall(r'capacitor\("C1", "1uF", [^"\n]+"HEAT_GPIO46", "GND"', board)), 4)
         self.assertEqual(len(re.findall(r'resistor\("R11", "10k", [^"\n]+"3V3", "BIAS"', board)), 4)
         self.assertEqual(len(re.findall(r'resistor\("R12", "10k", [^"\n]+"BIAS", "GND"', board)), 4)
@@ -58,7 +58,7 @@ class Schematic(unittest.TestCase):
         self.assertEqual(board.count('nets={"1": "GND", "2": "3V3", "3": "SCL_GPIO8", "4": "SDA_GPIO7"}'), 2)
         self.assertEqual(board.count('nets={"1": "BTN_GPIO47", "2": "GND"}'), 2)
         self.assertEqual(board.count('nets={"1": "3V3", "2": "GND", "3": "GPIO48", "4": "GPIO19", "5": "GPIO18", "6": "GPIO15"}'), 2)
-        for value in ("R9  10 kΩ", "R10  10 kΩ", "C1  1 µF", "R1  4.7 kΩ", "R11  10 kΩ", "R12  10 kΩ", "C2  10 µF",
+        for value in ("R9  10 kΩ", "R10  47 kΩ", "C1  1 µF", "R1  4.7 kΩ", "R11  10 kΩ", "R12  10 kΩ", "C2  10 µF",
                       "C3  100 nF", "PC814", "GPIO46", "GPIO16", "GPIO17", "GPIO8  SCL", "GPIO7  SDA", "GPIO47"):
             self.assertIn(value, svg)
 

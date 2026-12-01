@@ -230,7 +230,7 @@ binary_sensor:
     name: Status
 
   # The wired call for heat: the thermostat's 24 VAC on the HEAT block's outer pins, through the carrier's AC-input
-  # optocoupler, pulls GPIO46 low while the call is on (10 kOhm pull-up and 1 uF smoothing on the carrier).
+  # optocoupler, pulls GPIO46 low while the call is on (47 kOhm pull-up and 1 uF smoothing on the carrier).
   - platform: gpio
     name: Call for heat
     id: heat_call
