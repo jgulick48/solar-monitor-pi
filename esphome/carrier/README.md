@@ -13,12 +13,32 @@ eight probe ports and the boiler module's other inputs, and fits the enclosure i
 | --- | --- | --- |
 | 2 × 1×20 female headers (J1, J2) | middle | The ESP32-P4-ETH's header pins; its RJ45 end overhangs the board's left edge by 1.9 mm so the jack ends flush with the enclosure |
 | 8 probe ports P1–P8 (J3–J10) | P1–P4 along the front (RESET side), P5–P8 along the back | One 1-Wire bus per port: P1 GPIO33, P2 GPIO27, P3 GPIO23, P4 GPIO21, P5 GPIO32, P6 GPIO26, P7 GPIO22, P8 GPIO20, each with its own 4.7 kΩ pull-up. Pins G (GND), D (data), V (3.3 V) |
-| HEAT (J11) | right edge, front | The thermostat's 24 VAC call for heat on the outer two pins (middle empty), isolated by a PC814 / EL814 AC-input optocoupler through 10 kΩ. GPIO46 reads low while the call is on (10 kΩ pull-up, 1 µF to smooth the 120 Hz ripple) |
+| HEAT (J11) | right edge, front | The thermostat's 24 VAC call for heat on the outer two pins (middle empty), isolated by a PC814 / EL814 AC-input optocoupler through 10 kΩ. GPIO46 reads low while the call is on (47 kΩ pull-up, 1 µF to smooth the 120 Hz ripple) |
 | CT1, CT2 (J12, J16) | right edge, back and middle | Two 3.5 mm stereo jacks (CUI SJ1-3523N) for SCT-013 1 V current clamps, plugged straight in. The SCT-013's plug uses tip and sleeve only: sleeve to GPIO16 (CT1) or GPIO17 (CT2), tip to BIAS (half of 3.3 V from 2 × 10 kΩ and 10 µF), ring not connected (OpenEnergyMonitor's wiring) |
 | OLED (J13) | back left | GND, VCC (3.3 V), SCL (GPIO8), SDA (GPIO7): the pin order of the common 0.96" SSD1306 modules. The ESP board already has I²C pull-ups |
 | BTN (J14) | front left | GPIO47 and GND, for a push button on the lid (use the internal pull-up) |
 | SPARE (J15) | front left | 3V3, GND, GPIO48, GPIO19, GPIO18, GPIO15 |
 | 4 × M3 holes | corners | The enclosure's standoffs |
+
+## Circuit
+
+![Circuit diagram of the carrier board](schematic.svg)
+
+The same circuit is on all four boards. There is no KiCad schematic: `build_board.py` builds each board from a list
+of parts and nets, and `schematic.py` draws this picture of them (`python3 schematic.py` after a change;
+`tests/test_carrier.py` checks the two agree).
+
+**The call-for-heat input and AC.** U1 must be an **AC-input** optocoupler: PC814, EL814 or another "814". It has
+two LEDs back to back, so one conducts on each half of the 24 VAC cycle, and it needs no rectifier or protection
+diode. The very common PC817 / EL817 looks the same and has the same pins but only one LED: on AC it would see half
+the cycle, and the other half would put about 34 V across an LED rated for a few volts in reverse. Don't substitute
+it. R9 (10 kΩ) limits the LED current to about 3 mA at the peak; the transistor side pulls GPIO46 low against R10,
+and C1 holds it there through the zero crossings (the firmware also waits 2 s before it believes a change).
+
+R10 is 47 kΩ and not 10 kΩ for margin. The LEDs get about 2 mA on average, and an 814 of the lowest rank passes as
+little as 20% of that to the transistor side (the "A" rank on the SMD boards passes at least 50%). Pulling 10 kΩ low
+takes 0.33 mA, which the lowest rank could only just manage; 47 kΩ takes 0.07 mA. A board already built with 10 kΩ
+works with most parts: if its heat call never reads on, swap R10 for 47 kΩ.
 
 RESET and BOOT on the ESP board stay reachable through the enclosure's side holes: nothing tall sits in line with
 them (x = 16.1 mm).
@@ -43,14 +63,14 @@ Soldered to the board (checked against `fab/tht/carrier-tht.kicad_pcb`):
 | J15 | 1 | 2×3 male pin header, 2.54 mm | Spare GPIOs (optional): 3V3, GPIO48, GPIO18 on the row with the square pad; GND, GPIO19, GPIO15 on the other |
 | R1–R8 | 8 | 4.7 kΩ, ¼ W, axial (6.3 mm body) | Probe pull-ups; holes 10.16 mm (0.4") apart |
 | R9 | 1 | 10 kΩ, ¼ W, axial | Heat-call input (24 VAC side) |
-| R10 | 1 | 10 kΩ, ¼ W, axial | Heat-call pull-up (GPIO46) |
+| R10 | 1 | 47 kΩ, ¼ W, axial | Heat-call pull-up (GPIO46). 47 kΩ, not 10 kΩ, so that a PC814 of the lowest rank still pulls it low |
 | R11, R12 | 2 | 10 kΩ, ¼ W, axial | Clamp bias divider |
 | U1 | 1 | PC814 optocoupler, DIP-4 (AC input) | EL814 works too; a DIP-4 socket is optional |
 | C1 | 1 | 1 µF ceramic, 5 mm lead spacing, ≥ 16 V | Heat-call smoothing |
 | C2 | 1 | 10 µF ceramic, 5 mm lead spacing, ≥ 10 V | Clamp bias. A radial MLCC fits the holes; a small electrolytic needs its legs bent to 5 mm, + toward BIAS |
 | C3 | 1 | 100 nF ceramic, 5 mm lead spacing | 3.3 V decoupling |
 
-In short: 2 female 1×20 headers, 9 pluggable 3-pin blocks, 2 jacks, 8 × 4.7 kΩ, 4 × 10 kΩ, 1 PC814, 3 capacitors
+In short: 2 female 1×20 headers, 9 pluggable 3-pin blocks, 2 jacks, 8 × 4.7 kΩ, 3 × 10 kΩ, 1 × 47 kΩ, 1 PC814, 3 capacitors
 (1 µF, 10 µF, 100 nF) and 3 small male headers. If the ESP32-P4-ETH came without headers: 2 × 1×20 male headers,
 soldered with the pins pointing down into the sockets.
 
@@ -106,6 +126,7 @@ than KiCad likes; nothing is unconnected.
 | --- | --- |
 | `build_board.py` | Builds the board in KiCad 9's Python: parts, placement, nets, labels; then imports the routes and adds the ground pours |
 | `build.sh` | The whole build in Docker: place, route with [Freerouting](https://github.com/freerouting/freerouting) 2.1.0, ground pours, DRC, Gerbers, drill files, renders, and for SMD the JLCPCB files. Variants: `tht`, `smd`, `din-tht`, `din-smd` (all four by default) |
+| `schematic.py`, `schematic.svg` | The circuit diagram above and the script that draws it (plain Python, no KiCad needed) |
 | `jlc_files.py` | JLCPCB's BOM and placement (CPL) files for the SMD version |
 | `fab/<variant>/carrier-*.kicad_pcb` | The routed board, to open in KiCad |
 | `fab/<variant>/carrier-*-gerbers.zip` | **Upload this to the PCB maker**: Gerbers and drill files |
@@ -121,7 +142,7 @@ than KiCad likes; nothing is unconnected.
   - the pluggable headers' pin size against the 1.4 mm holes;
   - JLCPCB's placement preview, especially U1's pin 1 (the KiCad coordinates have Y negative; JLCPCB reads KiCad
     files that way);
-  - LCSC parts: C17673 (4.7 kΩ), C17414 (10 kΩ) and C49678 (100 nF) are JLCPCB basic parts; C15850 (10 µF),
+  - LCSC parts: C17673 (4.7 kΩ), C17414 (10 kΩ), C17713 (47 kΩ) and C49678 (100 nF) are JLCPCB basic parts; C15850 (10 µF),
     C28323 (1 µF) and C500388 (EL814S1(A)(TU)-V, SOP-4) were not confirmed as basic and may add an extended-part fee.
 - **The ESPHome configuration** (`../boiler-probes.yaml`) uses this pinout: a bus per port, the heat call on
   GPIO46, the clamps on GPIO16/17, the OLED and the button.

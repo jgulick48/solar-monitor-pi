@@ -1,0 +1,209 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 880" width="1280" height="880" font-family="Helvetica, Arial, sans-serif">
+<title>Carrier board for the boiler probes: circuit diagram</title>
+<style>.w{fill:none;stroke:#111;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}.plate{stroke:#111;stroke-width:2.4;stroke-linecap:round}.sym{fill:#fff;stroke:#111;stroke-width:1.6;stroke-linejoin:round}.fill{fill:#111;stroke:none}.dot{fill:#111}.term{fill:#fff;stroke:#111;stroke-width:1.6}.box{fill:none;stroke:#555;stroke-width:1.2;stroke-dasharray:6 4}.rule{stroke:#bbb;stroke-width:1}.t{font-size:12.5px;fill:#111}.s{font-size:12px;fill:#444}.net{font-size:12.5px;font-weight:bold;fill:#111}.h{font-size:15px;font-weight:bold;fill:#111}.title{font-size:20px;font-weight:bold;fill:#111}.m{font-size:12.5px;fill:#111;font-family:DejaVu Sans Mono, Menlo, Consolas, monospace}</style>
+<rect x="0" y="0" width="1280" height="880" fill="#fff"/>
+<text class="title" x="40" y="40" text-anchor="start" xml:space="preserve">Carrier board for the boiler probes: circuit</text>
+<text class="s" x="40" y="62" text-anchor="start" xml:space="preserve">The same circuit on all four boards (box and DIN rail, through-hole and SMD). Drawn by schematic.py; the nets are those in build_board.py.</text>
+<text class="h" x="40" y="100" text-anchor="start" xml:space="preserve">Call for heat (HEAT, J11): 24 VAC in, isolated</text>
+<circle class="term" cx="190" cy="160" r="4"/>
+<text class="t" x="178" y="164" text-anchor="end" xml:space="preserve">J11 pin 1  AC</text>
+<circle class="term" cx="190" cy="210" r="4"/>
+<text class="t" x="178" y="214" text-anchor="end" xml:space="preserve">J11 pin 2  not connected</text>
+<circle class="term" cx="190" cy="260" r="4"/>
+<text class="t" x="178" y="264" text-anchor="end" xml:space="preserve">J11 pin 3  AC</text>
+<polyline class="w" points="194,160 220,160"/>
+<polyline class="w" points="220,160 232,160 235,154 241,166 247,154 253,166 259,154 265,166 268,160 280,160"/>
+<text class="t" x="250" y="146" text-anchor="middle" xml:space="preserve">R9  10 kΩ</text>
+<polyline class="w" points="280,160 325,160"/>
+<polyline class="w" points="194,260 325,260"/>
+<rect class="box" x="325" y="130" width="170" height="160"/>
+<text class="net" x="410" y="122" text-anchor="middle" xml:space="preserve">U1  PC814 (AC-input optocoupler)</text>
+<text class="t" x="319" y="154" text-anchor="end" xml:space="preserve">1</text>
+<text class="t" x="319" y="254" text-anchor="end" xml:space="preserve">2</text>
+<text class="t" x="501" y="154" text-anchor="start" xml:space="preserve">4</text>
+<text class="t" x="501" y="254" text-anchor="start" xml:space="preserve">3</text>
+<polyline class="w" points="325,160 410,160"/>
+<polyline class="w" points="325,260 410,260"/>
+<polyline class="w" points="360,160 360,200"/>
+<polyline class="w" points="360,220 360,260"/>
+<polygon class="sym" points="350,200 370,200 360,220"/>
+<line class="plate" x1="350" y1="220" x2="370" y2="220"/>
+<polyline class="w" points="410,160 410,200"/>
+<polyline class="w" points="410,220 410,260"/>
+<polygon class="sym" points="400,220 420,220 410,200"/>
+<line class="plate" x1="400" y1="200" x2="420" y2="200"/>
+<circle class="dot" cx="360" cy="160" r="3.2"/>
+<circle class="dot" cx="360" cy="260" r="3.2"/>
+<polyline class="w" points="426,200 441,200"/>
+<polygon class="fill" points="446,200 439,196.5 439,203.5"/>
+<polyline class="w" points="426,216 441,216"/>
+<polygon class="fill" points="446,216 439,212.5 439,219.5"/>
+<line class="plate" x1="460" y1="192" x2="460" y2="228"/>
+<polyline class="w" points="460,202 480,182 480,160 495,160"/>
+<polyline class="w" points="460,218 480,238 480,260 495,260"/>
+<polygon class="fill" points="480,238 470.8,234.4 476.4,228.8"/>
+<text class="s" x="260" y="316" text-anchor="middle" xml:space="preserve">24 VAC side</text>
+<text class="s" x="600" y="316" text-anchor="middle" xml:space="preserve">3.3 V side (no connection between the two)</text>
+<polyline class="w" points="495,160 800,160"/>
+<circle class="dot" cx="580" cy="160" r="3.2"/>
+<circle class="dot" cx="660" cy="160" r="3.2"/>
+<polyline class="w" points="580,110 580,117 574,120 586,126 574,132 586,138 574,144 586,150 580,153 580,160"/>
+<text class="t" x="594" y="139" text-anchor="start" xml:space="preserve">R10  47 kΩ</text>
+<polyline class="w" points="580,110 580,100"/>
+<line class="plate" x1="570" y1="100" x2="590" y2="100"/>
+<text class="net" x="580" y="94" text-anchor="middle" xml:space="preserve">3V3</text>
+<polyline class="w" points="660,160 660,186"/>
+<polyline class="w" points="660,194 660,220"/>
+<line class="plate" x1="648" y1="186" x2="672" y2="186"/>
+<line class="plate" x1="648" y1="194" x2="672" y2="194"/>
+<text class="t" x="678" y="194" text-anchor="start" xml:space="preserve">C1  1 µF</text>
+<polyline class="w" points="660,220 660,228"/>
+<line class="w" x1="648" y1="228" x2="672" y2="228"/>
+<line class="w" x1="652" y1="233" x2="668" y2="233"/>
+<line class="w" x1="656" y1="238" x2="664" y2="238"/>
+<polyline class="w" points="495,260 540,260"/>
+<polyline class="w" points="540,260 540,268"/>
+<line class="w" x1="528" y1="268" x2="552" y2="268"/>
+<line class="w" x1="532" y1="273" x2="548" y2="273"/>
+<line class="w" x1="536" y1="278" x2="544" y2="278"/>
+<polygon class="fill" points="808,160 800,155.5 800,164.5"/>
+<text class="net" x="814" y="164" text-anchor="start" xml:space="preserve">GPIO46</text>
+<text class="s" x="814" y="180" text-anchor="start" xml:space="preserve">low while the thermostat calls for heat</text>
+<text class="s" x="814" y="214" text-anchor="start" xml:space="preserve">U1 has two LEDs back to back: one conducts on each half</text>
+<text class="s" x="814" y="232" text-anchor="start" xml:space="preserve">of the AC cycle. An EL814 is the same part. A PC817 has</text>
+<text class="s" x="814" y="250" text-anchor="start" xml:space="preserve">a single LED and must not be used here.</text>
+<text class="s" x="814" y="268" text-anchor="start" xml:space="preserve">R9 limits the LED current to about 3 mA at the peak</text>
+<text class="s" x="814" y="286" text-anchor="start" xml:space="preserve">(24 VAC peaks at 34 V). R10 pulls GPIO46 up; C1 holds</text>
+<text class="s" x="814" y="304" text-anchor="start" xml:space="preserve">it low through the zero crossings.</text>
+<line class="rule" x1="40" y1="348" x2="1240" y2="348"/>
+<text class="h" x="40" y="386" text-anchor="start" xml:space="preserve">Probe ports P1 to P8 (J3 to J10): one 1-Wire bus per port. P1 shown.</text>
+<circle class="term" cx="150" cy="440" r="4"/>
+<text class="t" x="138" y="444" text-anchor="end" xml:space="preserve">J3 pin 3  V</text>
+<circle class="term" cx="150" cy="490" r="4"/>
+<text class="t" x="138" y="494" text-anchor="end" xml:space="preserve">J3 pin 2  D</text>
+<circle class="term" cx="150" cy="540" r="4"/>
+<text class="t" x="138" y="544" text-anchor="end" xml:space="preserve">J3 pin 1  G</text>
+<polyline class="w" points="154,440 330,440"/>
+<polyline class="w" points="330,440 330,430"/>
+<line class="plate" x1="320" y1="430" x2="340" y2="430"/>
+<text class="net" x="330" y="424" text-anchor="middle" xml:space="preserve">3V3</text>
+<polyline class="w" points="250,440 250,447 244,450 256,456 244,462 256,468 244,474 256,480 250,483 250,490"/>
+<text class="t" x="264" y="469" text-anchor="start" xml:space="preserve">R1  4.7 kΩ</text>
+<circle class="dot" cx="250" cy="440" r="3.2"/>
+<circle class="dot" cx="250" cy="490" r="3.2"/>
+<polyline class="w" points="154,490 400,490"/>
+<polygon class="fill" points="408,490 400,485.5 400,494.5"/>
+<text class="net" x="414" y="494" text-anchor="start" xml:space="preserve">GPIO33</text>
+<text class="s" x="414" y="510" text-anchor="start" xml:space="preserve">1-Wire data</text>
+<polyline class="w" points="154,540 250,540"/>
+<polyline class="w" points="250,540 250,548"/>
+<line class="w" x1="238" y1="548" x2="262" y2="548"/>
+<line class="w" x1="242" y1="553" x2="258" y2="553"/>
+<line class="w" x1="246" y1="558" x2="254" y2="558"/>
+<text class="s" x="40" y="590" text-anchor="start" xml:space="preserve">DS18B20 probes: V is 3.3 V, D is data, G is ground.</text>
+<text class="m" x="520" y="430" text-anchor="start" xml:space="preserve">Port  Block  GPIO    Pull-up</text>
+<text class="m" x="520" y="450" text-anchor="start" xml:space="preserve">P1    J3     GPIO33  R1</text>
+<text class="m" x="520" y="468" text-anchor="start" xml:space="preserve">P2    J4     GPIO27  R2</text>
+<text class="m" x="520" y="486" text-anchor="start" xml:space="preserve">P3    J5     GPIO23  R3</text>
+<text class="m" x="520" y="504" text-anchor="start" xml:space="preserve">P4    J6     GPIO21  R4</text>
+<text class="m" x="520" y="522" text-anchor="start" xml:space="preserve">P5    J7     GPIO32  R5</text>
+<text class="m" x="520" y="540" text-anchor="start" xml:space="preserve">P6    J8     GPIO26  R6</text>
+<text class="m" x="520" y="558" text-anchor="start" xml:space="preserve">P7    J9     GPIO22  R7</text>
+<text class="m" x="520" y="576" text-anchor="start" xml:space="preserve">P8    J10    GPIO20  R8</text>
+<text class="h" x="740" y="386" text-anchor="start" xml:space="preserve">Pump current clamps CT1, CT2 (J12, J16)</text>
+<polyline class="w" points="790,440 790,430"/>
+<line class="plate" x1="780" y1="430" x2="800" y2="430"/>
+<text class="net" x="790" y="424" text-anchor="middle" xml:space="preserve">3V3</text>
+<polyline class="w" points="790,440 790,452 784,455 796,461 784,467 796,473 784,479 796,485 790,488 790,500"/>
+<text class="t" x="804" y="474" text-anchor="start" xml:space="preserve">R11  10 kΩ</text>
+<circle class="dot" cx="790" cy="500" r="3.2"/>
+<polyline class="w" points="790,500 790,512 784,515 796,521 784,527 796,533 784,539 796,545 790,548 790,560"/>
+<text class="t" x="804" y="534" text-anchor="start" xml:space="preserve">R12  10 kΩ</text>
+<polyline class="w" points="790,560 790,568"/>
+<line class="w" x1="778" y1="568" x2="802" y2="568"/>
+<line class="w" x1="782" y1="573" x2="798" y2="573"/>
+<line class="w" x1="786" y1="578" x2="794" y2="578"/>
+<polyline class="w" points="790,500 980,500"/>
+<text class="net" x="935" y="490" text-anchor="middle" xml:space="preserve">BIAS (1.65 V)</text>
+<circle class="dot" cx="890" cy="500" r="3.2"/>
+<polyline class="w" points="890,500 890,521"/>
+<polyline class="w" points="890,529 890,550"/>
+<line class="plate" x1="878" y1="521" x2="902" y2="521"/>
+<line class="plate" x1="878" y1="529" x2="902" y2="529"/>
+<text class="t" x="908" y="529" text-anchor="start" xml:space="preserve">C2  10 µF</text>
+<polyline class="w" points="890,550 890,558"/>
+<line class="w" x1="878" y1="558" x2="902" y2="558"/>
+<line class="w" x1="882" y1="563" x2="898" y2="563"/>
+<line class="w" x1="886" y1="568" x2="894" y2="568"/>
+<rect class="sym" x="980" y="470" width="160" height="100"/>
+<text class="net" x="1060" y="462" text-anchor="middle" xml:space="preserve">3.5 mm jack</text>
+<text class="t" x="988" y="504" text-anchor="start" xml:space="preserve">T  tip</text>
+<text class="t" x="988" y="532" text-anchor="start" xml:space="preserve">R  ring: not connected</text>
+<text class="t" x="1132" y="558" text-anchor="end" xml:space="preserve">sleeve  S</text>
+<polyline class="w" points="1140,554 1170,554"/>
+<polygon class="fill" points="1178,554 1170,549.5 1170,558.5"/>
+<text class="net" x="1184" y="558" text-anchor="start" xml:space="preserve">GPIO16</text>
+<text class="s" x="1184" y="574" text-anchor="start" xml:space="preserve">(CT2: GPIO17)</text>
+<text class="s" x="740" y="606" text-anchor="start" xml:space="preserve">J12 is CT1 (GPIO16) and J16 is CT2 (GPIO17); both tips share BIAS.</text>
+<text class="s" x="740" y="624" text-anchor="start" xml:space="preserve">An SCT-013 clamp with 1 V output plugs straight in: it uses tip and sleeve only.</text>
+<line class="rule" x1="40" y1="648" x2="1240" y2="648"/>
+<text class="h" x="40" y="684" text-anchor="start" xml:space="preserve">Headers, and the 3.3 V supply</text>
+<text class="net" x="60" y="714" text-anchor="start" xml:space="preserve">J13  OLED</text>
+<rect class="sym" x="60" y="722" width="30" height="96"/>
+<text class="t" x="75" y="738" text-anchor="middle" xml:space="preserve">1</text>
+<polyline class="w" points="90,734 118,734"/>
+<text class="t" x="126" y="738" text-anchor="start" xml:space="preserve">GND</text>
+<text class="t" x="75" y="762" text-anchor="middle" xml:space="preserve">2</text>
+<polyline class="w" points="90,758 118,758"/>
+<text class="t" x="126" y="762" text-anchor="start" xml:space="preserve">3V3</text>
+<text class="t" x="75" y="786" text-anchor="middle" xml:space="preserve">3</text>
+<polyline class="w" points="90,782 118,782"/>
+<text class="t" x="126" y="786" text-anchor="start" xml:space="preserve">GPIO8  SCL</text>
+<text class="t" x="75" y="810" text-anchor="middle" xml:space="preserve">4</text>
+<polyline class="w" points="90,806 118,806"/>
+<text class="t" x="126" y="810" text-anchor="start" xml:space="preserve">GPIO7  SDA</text>
+<text class="net" x="300" y="714" text-anchor="start" xml:space="preserve">J14  BTN</text>
+<rect class="sym" x="300" y="722" width="30" height="48"/>
+<text class="t" x="315" y="738" text-anchor="middle" xml:space="preserve">1</text>
+<polyline class="w" points="330,734 358,734"/>
+<text class="t" x="366" y="738" text-anchor="start" xml:space="preserve">GPIO47</text>
+<text class="t" x="315" y="762" text-anchor="middle" xml:space="preserve">2</text>
+<polyline class="w" points="330,758 358,758"/>
+<text class="t" x="366" y="762" text-anchor="start" xml:space="preserve">GND</text>
+<text class="net" x="520" y="714" text-anchor="start" xml:space="preserve">J15  SPARE</text>
+<rect class="sym" x="520" y="722" width="30" height="144"/>
+<text class="t" x="535" y="738" text-anchor="middle" xml:space="preserve">1</text>
+<polyline class="w" points="550,734 578,734"/>
+<text class="t" x="586" y="738" text-anchor="start" xml:space="preserve">3V3</text>
+<text class="t" x="535" y="762" text-anchor="middle" xml:space="preserve">2</text>
+<polyline class="w" points="550,758 578,758"/>
+<text class="t" x="586" y="762" text-anchor="start" xml:space="preserve">GND</text>
+<text class="t" x="535" y="786" text-anchor="middle" xml:space="preserve">3</text>
+<polyline class="w" points="550,782 578,782"/>
+<text class="t" x="586" y="786" text-anchor="start" xml:space="preserve">GPIO48</text>
+<text class="t" x="535" y="810" text-anchor="middle" xml:space="preserve">4</text>
+<polyline class="w" points="550,806 578,806"/>
+<text class="t" x="586" y="810" text-anchor="start" xml:space="preserve">GPIO19</text>
+<text class="t" x="535" y="834" text-anchor="middle" xml:space="preserve">5</text>
+<polyline class="w" points="550,830 578,830"/>
+<text class="t" x="586" y="834" text-anchor="start" xml:space="preserve">GPIO18</text>
+<text class="t" x="535" y="858" text-anchor="middle" xml:space="preserve">6</text>
+<polyline class="w" points="550,854 578,854"/>
+<text class="t" x="586" y="858" text-anchor="start" xml:space="preserve">GPIO15</text>
+<polyline class="w" points="800,740 800,730"/>
+<line class="plate" x1="790" y1="730" x2="810" y2="730"/>
+<text class="net" x="800" y="724" text-anchor="middle" xml:space="preserve">3V3</text>
+<polyline class="w" points="800,740 800,766"/>
+<polyline class="w" points="800,774 800,800"/>
+<line class="plate" x1="788" y1="766" x2="812" y2="766"/>
+<line class="plate" x1="788" y1="774" x2="812" y2="774"/>
+<text class="t" x="818" y="774" text-anchor="start" xml:space="preserve">C3  100 nF</text>
+<polyline class="w" points="800,800 800,808"/>
+<line class="w" x1="788" y1="808" x2="812" y2="808"/>
+<line class="w" x1="792" y1="813" x2="808" y2="813"/>
+<line class="w" x1="796" y1="818" x2="804" y2="818"/>
+<text class="s" x="930" y="730" text-anchor="start" xml:space="preserve">J1, J2: two 1×20 sockets for the Waveshare</text>
+<text class="s" x="930" y="748" text-anchor="start" xml:space="preserve">ESP32-P4-ETH. The ESP board supplies 3V3 and GND</text>
+<text class="s" x="930" y="766" text-anchor="start" xml:space="preserve">and carries every GPIO named on this page.</text>
+<text class="s" x="930" y="784" text-anchor="start" xml:space="preserve">The carrier has no power supply of its own.</text>
+</svg>

@@ -294,7 +294,7 @@ class Board:
             self.text(label, x, 16.0 if label == "CT1" else 15.6, 1.0, layer=pcbnew.B_SilkS, bold=True)
         hx = DIN_HEAT_X
         if tht:
-            self.resistor("R10", "10k", 32.5, 57.2, "HEAT_GPIO46", "3V3")
+            self.resistor("R10", "47k", 32.5, 57.2, "HEAT_GPIO46", "3V3")
             self.capacitor("C1", "1uF", 32.5, 61.0, "HEAT_GPIO46", "GND")
             self.capacitor("C2", "10uF", 15.0, 18.5, "BIAS", "GND")          # these four sit between the sockets,
             self.resistor("R11", "10k", 12.4, 22.5, "3V3", "BIAS")           # under the ESP board
@@ -304,7 +304,7 @@ class Board:
                                      {"1": "HC_LED", "2": "HC_B", "3": "GND", "4": "HEAT_GPIO46"}))
             self.resistor("R9", "10k", hx - 7.0, 68.5, "HC_A", "HC_LED")
         else:
-            self.resistor("R10", "10k", 33.0, 57.2, "HEAT_GPIO46", "3V3", lcsc="C17414")
+            self.resistor("R10", "47k", 33.0, 57.2, "HEAT_GPIO46", "3V3", lcsc="C17713")
             self.capacitor("C1", "1uF", 37.0, 57.2, "HEAT_GPIO46", "GND", lcsc="C28323")
             self.capacitor("C2", "10uF", 16.5, 18.5, "BIAS", "GND", lcsc="C15850")
             self.resistor("R11", "10k", 14.5, 22.5, "3V3", "BIAS", lcsc="C17414")
@@ -374,6 +374,8 @@ class Board:
             self.text(f"{name}  {gpio}", cx, ty, 1.2)
             self.pin_labels(f"J{3 + i}", ("G", "D", "V"), 0, -3.4 if side == "front" else 3.4)
         # heat call (24 VAC, isolated): J11 pins 1 and 3, PC814 (AC input). The circuit sits between the ESP sockets,
+        # R10, the pull-up, is 47k: R9 gives the LEDs about 2 mA on average, and a PC814 of the lowest rank passes
+        # as little as 20% of that, which could not pull 10k (0.33 mA) low with any margin; 47k needs 0.07 mA.
         # under the ESP board (11 mm above: room for low parts).
         self.terminal("J11", "HEAT", 90.5, 55.16, "right", {"1": "HC_A", "3": "HC_B"})
         self.pin_labels("J11", ("AC", "", "AC"), -3.0, 0, pcbnew.B_SilkS, 0.8)    # 24 VAC, on the outer pins
@@ -398,7 +400,7 @@ class Board:
             self.b.Add(r)
             self.text(label, 81.5, y, 1.0, bold=True)
         if tht:
-            self.resistor("R10", "10k", 44.5, 25.0, "HEAT_GPIO46", "3V3")
+            self.resistor("R10", "47k", 44.5, 25.0, "HEAT_GPIO46", "3V3")
             self.capacitor("C1", "1uF", 44.5, 28.5, "HEAT_GPIO46", "GND")
             self.capacitor("C2", "10uF", 52.5, 28.5, "BIAS", "GND")
             self.resistor("R11", "10k", 44.5, 32.0, "3V3", "BIAS")
@@ -408,7 +410,7 @@ class Board:
             self.resistor("R9", "10k", 58.5, 34.5, "HC_A", "HC_LED")
             self.capacitor("C3", "100nF", 72.0, 27.0, "3V3", "GND", rot=-90)
         else:
-            self.resistor("R10", "10k", 45.0, 25.5, "HEAT_GPIO46", "3V3", lcsc="C17414")
+            self.resistor("R10", "47k", 45.0, 25.5, "HEAT_GPIO46", "3V3", lcsc="C17713")
             self.capacitor("C1", "1uF", 49.0, 25.5, "HEAT_GPIO46", "GND", lcsc="C28323")
             self.capacitor("C2", "10uF", 53.0, 25.5, "BIAS", "GND", lcsc="C15850")
             self.resistor("R11", "10k", 45.0, 31.0, "3V3", "BIAS", lcsc="C17414")
