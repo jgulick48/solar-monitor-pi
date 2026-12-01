@@ -20,6 +20,21 @@ eight probe ports and the boiler module's other inputs, and fits the enclosure i
 | SPARE (J15) | front left | 3V3, GND, GPIO48, GPIO19, GPIO18, GPIO15 |
 | 4 × M3 holes | corners | The enclosure's standoffs |
 
+## Circuit
+
+![Circuit diagram of the carrier board](schematic.svg)
+
+The same circuit is on all four boards. There is no KiCad schematic: `build_board.py` builds each board from a list
+of parts and nets, and `schematic.py` draws this picture of them (`python3 schematic.py` after a change;
+`tests/test_carrier.py` checks the two agree).
+
+**The call-for-heat input and AC.** U1 must be an **AC-input** optocoupler: PC814, EL814 or another "814". It has
+two LEDs back to back, so one conducts on each half of the 24 VAC cycle, and it needs no rectifier or protection
+diode. The very common PC817 / EL817 looks the same and has the same pins but only one LED: on AC it would see half
+the cycle, and the other half would put about 34 V across an LED rated for a few volts in reverse. Don't substitute
+it. R9 (10 kΩ) limits the LED current to about 3 mA at the peak; the transistor side pulls GPIO46 low against R10,
+and C1 holds it there through the zero crossings (the firmware also waits 2 s before it believes a change).
+
 RESET and BOOT on the ESP board stay reachable through the enclosure's side holes: nothing tall sits in line with
 them (x = 16.1 mm).
 
@@ -106,6 +121,7 @@ than KiCad likes; nothing is unconnected.
 | --- | --- |
 | `build_board.py` | Builds the board in KiCad 9's Python: parts, placement, nets, labels; then imports the routes and adds the ground pours |
 | `build.sh` | The whole build in Docker: place, route with [Freerouting](https://github.com/freerouting/freerouting) 2.1.0, ground pours, DRC, Gerbers, drill files, renders, and for SMD the JLCPCB files. Variants: `tht`, `smd`, `din-tht`, `din-smd` (all four by default) |
+| `schematic.py`, `schematic.svg` | The circuit diagram above and the script that draws it (plain Python, no KiCad needed) |
 | `jlc_files.py` | JLCPCB's BOM and placement (CPL) files for the SMD version |
 | `fab/<variant>/carrier-*.kicad_pcb` | The routed board, to open in KiCad |
 | `fab/<variant>/carrier-*-gerbers.zip` | **Upload this to the PCB maker**: Gerbers and drill files |
