@@ -268,6 +268,20 @@ class Board:
             if t:
                 self.text(t, pcbnew.ToMM(p.GetPosition().x) + dx, pcbnew.ToMM(p.GetPosition().y) + dy, size, layer)
 
+    def header_labels(self, ref, name, labels, size=0.8):
+        """A pin header's labels, each centred on its own pin (one string beside the row drifts off the pins): above
+        the pins of a single row; on a 2 x 3 header, below the odd pins' row and above the even pins'. The header's
+        name goes above the labels."""
+        fp = next(f for f in self.b.GetFootprints() if f.GetReference() == ref)
+        pads = {int(p.GetNumber()): (pcbnew.ToMM(p.GetPosition().x), pcbnew.ToMM(p.GetPosition().y)) for p in fp.Pads()}
+        ys = sorted({round(y, 2) for _x, y in pads.values()})
+        for n, (x, y) in pads.items():
+            below = len(ys) == 2 and round(y, 2) == ys[1]
+            self.text(labels[n - 1], x, y + (2.1 if below else -2.1), size)
+        if name:
+            xs = [x for x, _y in pads.values()]
+            self.text(name, (min(xs) + max(xs)) / 2, ys[0] - 3.5, 0.8)
+
     # ------------------------------------------------------------------ layout
     def jack(self, ref, label, x, y, rot, nets, box):
         """A 3.5 mm jack with its S pin at (x, y); box: its body's outline on the board (x0, y0, x1, y1). The CUI
@@ -363,14 +377,13 @@ class Board:
         # OLED, lid button and spare GPIOs: in the open middle, where the leads have the case's full height
         self.add("Connector_PinHeader_2.54mm", "PinHeader_1x04_P2.54mm_Vertical", "J13", "OLED", 50.0, 40.0, rot=90,
                  nets={"1": "GND", "2": "3V3", "3": "SCL_GPIO8", "4": "SDA_GPIO7"}).Reference().SetVisible(False)
-        self.text("OLED  G V SCL SDA", 53.8, 37.6, 0.8)
+        self.header_labels("J13", "OLED", ("G", "V", "SCL", "SDA"))
         self.add("Connector_PinHeader_2.54mm", "PinHeader_1x02_P2.54mm_Vertical", "J14", "BTN", 50.0, 48.5, rot=90,
                  nets={"1": "BTN_GPIO47", "2": "GND"}).Reference().SetVisible(False)
-        self.text("BTN 47 G", 51.3, 51.5, 0.8)
+        self.header_labels("J14", "BTN", ("47", "G"))
         self.add("Connector_PinHeader_2.54mm", "PinHeader_2x03_P2.54mm_Vertical", "J15", "SPARE", 66.0, 47.04, rot=90,
                  nets={"1": "3V3", "2": "GND", "3": "GPIO48", "4": "GPIO19", "5": "GPIO18", "6": "GPIO15"}).Reference().SetVisible(False)
-        self.text("GND 19 15", 68.5, 42.0, 0.8)
-        self.text("3V3 48 18", 68.5, 49.6, 0.8)
+        self.header_labels("J15", "", ("3V3", "GND", "48", "19", "18", "15"))
         for ref in ("J13", "J14", "J15"):       # Dupont leads are taller than the room under the ESP board
             fp = next(f for f in self.b.GetFootprints() if f.GetReference() == ref)
             for pad in fp.Pads():
@@ -458,15 +471,14 @@ class Board:
         # RESET/BOOT paperclip paths at x = 16.1
         self.add("Connector_PinHeader_2.54mm", "PinHeader_1x04_P2.54mm_Vertical", "J13", "OLED", 5.0, 10.5, rot=90,
                  nets={"1": "GND", "2": "3V3", "3": "SCL_GPIO8", "4": "SDA_GPIO7"}).Reference().SetVisible(False)
-        self.text("OLED  G V SCL SDA", 8.8, 8.3, 0.8)
+        self.header_labels("J13", "OLED", ("G", "V", "SCL", "SDA"))
         self.add("Connector_PinHeader_2.54mm", "PinHeader_1x02_P2.54mm_Vertical", "J14", "BTN", 10.5, 53.0, rot=90,
                  nets={"1": "BTN_GPIO47", "2": "GND"}).Reference().SetVisible(False)
-        self.text("BTN 47 G", 11.8, 56.0, 0.8)
+        self.header_labels("J14", "BTN", ("47", "G"))
         self.add("Connector_PinHeader_2.54mm", "PinHeader_2x03_P2.54mm_Vertical", "J15", "SPARE", 2.5, 48.04, rot=90,
                  nets={"1": "3V3", "2": "GND", "3": "GPIO48", "4": "GPIO19", "5": "GPIO18", "6": "GPIO15"}).Reference().SetVisible(False)
         # rotated, the header's odd pins (1 = 3V3, square) are the lower row and its even pins the upper row
-        self.text("GND 19 15", 5.0, 43.0, 0.8)
-        self.text("3V3 48 18", 5.0, 50.6, 0.8)
+        self.header_labels("J15", "", ("3V3", "GND", "48", "19", "18", "15"))
         # the headers take Dupont leads, taller than the 11 mm under the ESP board: keep them 2 mm clear of its outline
         for ref in ("J13", "J14", "J15"):
             fp = next(f for f in self.b.GetFootprints() if f.GetReference() == ref)
