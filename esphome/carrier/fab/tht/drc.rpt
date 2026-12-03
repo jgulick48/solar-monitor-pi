@@ -1,18 +1,12 @@
 ** Drc report for carrier-tht.kicad_pcb **
-** Created on 2026-11-25T03:17:30+0000 **
+** Created on 2026-12-03T00:21:33+0000 **
 ** Report includes: Errors, Warnings, Exclusions **
 
-** Found 3 DRC violations **
-[starved_thermal]: Thermal relief connection to zone incomplete (layer B.Cu; zone min spoke count 2; actual 1)
+** Found 1 DRC violations **
+[starved_thermal]: Thermal relief connection to zone incomplete (layer B.Cu; 3 spokes connected to isolated island)
     Local override; error
     @(0.5000 mm, 0.5000 mm): Zone [GND] on B.Cu, priority 0
-    @(68.6200 mm, 29.5400 mm): PTH pad 3 [GND] of U1
-[track_dangling]: Track has unconnected end
-    Local override; warning
-    @(62.5400 mm, 46.9898 mm): Track [GPIO18] on F.Cu, length 0.7395 mm
-[track_dangling]: Track has unconnected end
-    Local override; warning
-    @(62.5400 mm, 46.9898 mm): Track [GPIO18] on B.Cu, length 0.7395 mm
+    @(28.2500 mm, 38.8900 mm): PTH pad 3 [GND] of J1
 
 ** Found 0 unconnected pads **
 

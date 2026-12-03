@@ -29,15 +29,16 @@ esp_x = -1.9;
 esp_y = 19.5;
 // Probe ports: 4 along the front edge, 4 along the back, centred at these carrier x; HEAT and the CT jacks on the right edge
 port_x = [32, 48, 64, 80];
-term_w = 15.6;             // a 3-pin 5.08 mm pluggable header's width
+term_w = 12.9;             // a 3-pin 3.81 mm pluggable header's width
 term_h = 13.0;             // MEASURE: the mated plug's height above the carrier
 term_out = 0.6;            // the header's face, past the carrier's edge
-// The pump clamps' 3.5 mm jacks (CUI SJ1-3523N, plug face flush with the carrier's right edge), carrier y from the
+// The pump clamps' 3.5 mm jacks (PJ-307 or CUI SJ1-3523N; the collar stands 2 mm past the carrier's right edge, into
+// this wall's hole), carrier y from the
 // front edge: CT1 and CT2
 ct_jack_y = [41.0, 28.0];
-ct_axis_h = 3.0;           // MEASURE: the jack's bore centre above the carrier
+ct_axis_h = 2.5;           // the jack's bore centre above the carrier (half its 5 mm body)
 ct_hole_d = 8.5;           // the plug's moulded body reaches 2.7 mm into the wall (a round hole prints fine this size)
-heat_y = [4.84, 15.0];     // HEAT block's pins, carrier y
+heat_y = [6.19, 13.81];    // HEAT block's outer pins, carrier y
 
 /* [ESP32-P4-ETH, from Waveshare's drawing] */
 board_l = 78.0;
@@ -287,7 +288,10 @@ module boards_ghost() {
             translate([car_x0 + port_x[i] - term_w / 2, car_y0 + y, car_z + car_t]) cube([term_w, 10.5, term_h]);
         translate([car_x0 + car_l - 10.5 + term_out, car_y0 + (heat_y[0] + heat_y[1]) / 2 - term_w / 2, car_z + car_t])
             cube([10.5, term_w, term_h]);                                                                // HEAT
-        for (y = ct_jack_y) translate([car_x0 + car_l - 14, car_y0 + y - 6, car_z + car_t]) cube([14, 12, 5]); // CT jacks
+        for (y = ct_jack_y) translate([car_x0 + car_l - 12.2, car_y0 + y - 6, car_z + car_t]) {               // CT jacks
+            cube([12.2, 12, 5]);
+            translate([12.2, 6, 2.5]) rotate([0, 90, 0]) cylinder(d = 6, h = 2);
+        }
         translate([esp_x0, esp_y0, car_z + car_t]) {
             for (y = [0.3, board_w - 2.8]) translate([23, y, 0]) cube([51, 2.5, sock_h]);                // sockets
             translate([0, 0, sock_h]) cube([board_l, board_w, pcb_t]);                                    // ESP board

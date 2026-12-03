@@ -14,7 +14,7 @@ eight probe ports and the boiler module's other inputs, and fits the enclosure i
 | 2 × 1×20 female headers (J1, J2) | middle | The ESP32-P4-ETH's header pins; its RJ45 end overhangs the board's left edge by 1.9 mm so the jack ends flush with the enclosure |
 | 8 probe ports P1–P8 (J3–J10) | P1–P4 along the front (RESET side), P5–P8 along the back | One 1-Wire bus per port: P1 GPIO33, P2 GPIO27, P3 GPIO23, P4 GPIO21, P5 GPIO32, P6 GPIO26, P7 GPIO22, P8 GPIO20, each with its own 4.7 kΩ pull-up. Pins G (GND), D (data), V (3.3 V) |
 | HEAT (J11) | right edge, front | The thermostat's 24 VAC call for heat on the outer two pins (middle empty), isolated by a PC814 / EL814 AC-input optocoupler through 10 kΩ. GPIO46 reads low while the call is on (47 kΩ pull-up, 1 µF to smooth the 120 Hz ripple) |
-| CT1, CT2 (J12, J16) | right edge, back and middle | Two 3.5 mm stereo jacks (CUI SJ1-3523N) for SCT-013 1 V current clamps, plugged straight in. The SCT-013's plug uses tip and sleeve only: sleeve to GPIO16 (CT1) or GPIO17 (CT2), tip to BIAS (half of 3.3 V from 2 × 10 kΩ and 10 µF), ring not connected (OpenEnergyMonitor's wiring) |
+| CT1, CT2 (J12, J16) | right edge, back and middle | Two 3.5 mm stereo jacks (PJ-307 style, or CUI SJ1-3523N) for SCT-013 1 V current clamps, plugged straight in. Each jack's collar stands 2 mm past the board's edge, over a small notch, so it reaches into the case wall. The SCT-013's plug uses tip and sleeve only: sleeve to GPIO16 (CT1) or GPIO17 (CT2), tip to BIAS (half of 3.3 V from 2 × 10 kΩ and 10 µF), ring and the PJ-307's two switch contacts not connected (OpenEnergyMonitor's wiring) |
 | OLED (J13) | back left | GND, VCC (3.3 V), SCL (GPIO8), SDA (GPIO7): the pin order of the common 0.96" SSD1306 modules. The ESP board already has I²C pull-ups |
 | BTN (J14) | front left | GPIO47 and GND, for a push button on the lid (use the internal pull-up) |
 | SPARE (J15) | front left | 3V3, GND, GPIO48, GPIO19, GPIO18, GPIO15 |
@@ -43,10 +43,19 @@ works with most parts: if its heat call never reads on, swap R10 for 47 kΩ.
 RESET and BOOT on the ESP board stay reachable through the enclosure's side holes: nothing tall sits in line with
 them (x = 16.1 mm).
 
-The probe ports and the HEAT input use 3-pin 5.08 mm **pluggable** terminal blocks (right-angle header on the
-board, screw plug on the cable), such as uxcell's "3-Pin 5.08mm Pitch Right Angle PCB Screw Terminal Block" sets:
-nine of a pack of ten cover them. The footprint is KiCad's Phoenix MSTBA (same pin layout); check that the headers' pins
-fit its 1.4 mm holes before ordering.
+The probe ports and the HEAT input use 3-pin **3.81 mm pluggable** terminal blocks (right-angle header on the
+board, screw plug on the cable): the 15EDG-3.81 family, or Phoenix MC 1,5/3-G-3,81 with the MC 1,5/3-ST-3,81 plug.
+Nine sets are needed. The footprint is KiCad's Phoenix MC 1,5/3-G-3,81 (1.2 mm holes); check that the headers' pins
+fit before ordering.
+
+The earlier boards (box v2, DIN v1; the version is printed on the back) used 5.08 mm blocks on the same 16 mm port
+spacing, and two plugs did not fit side by side. These are box v3 and DIN v2.
+A 3.81 mm block is 12.9 mm wide, which leaves about 3 mm between neighbours. The ports have not moved.
+
+**The clamp jacks** use the PJ-307 hole pattern: five pins and five plastic pegs. The CUI SJ1-3523N, SJ1-3524N and
+SJ1-3525N have the same pattern (the 3523N without the two switch pins), so any of them fits. The jack's collar is
+6 mm across on a 5 mm high body and hangs about 0.5 mm below the board's top, which is why the board has a notch
+under each one; the earlier boards had the jacks 1.8 mm further in, with no notch and the CUI part's narrower slots.
 
 ## Through-hole parts (THT version)
 
@@ -55,9 +64,9 @@ Soldered to the board (checked against `fab/tht/carrier-tht.kicad_pcb`):
 | Ref | Qty | Part | Notes |
 | --- | --- | --- | --- |
 | J1, J2 | 2 | 1×20 female pin header, 2.54 mm, 8.5 mm tall | Sockets for the ESP32-P4-ETH |
-| J3–J10 | 8 | 3-pin 5.08 mm pluggable terminal block (right-angle header + screw plug) | Probe ports P1–P8 |
-| J11 | 1 | 3-pin 5.08 mm pluggable terminal block, as above | HEAT (24 VAC on the outer pins) |
-| J12, J16 | 2 | 3.5 mm stereo jack, CUI SJ1-3523N (through-hole, right-angle) | Pump clamps CT1, CT2. Use this part or a pin-compatible one: the holes are made for it |
+| J3–J10 | 8 | 3-pin 3.81 mm pluggable terminal block (right-angle header + screw plug; 15EDG-3.81 or Phoenix MC 1,5/3-G-3,81 + MC 1,5/3-ST-3,81) | Probe ports P1–P8 |
+| J11 | 1 | 3-pin 3.81 mm pluggable terminal block, as above | HEAT (24 VAC on the outer pins) |
+| J12, J16 | 2 | 3.5 mm stereo jack, through-hole, right-angle: PJ-307 (5-pin), or CUI SJ1-3523N / SJ1-3525N | Pump clamps CT1, CT2. The holes are the PJ-307 pattern; other 3.5 mm jacks (PJ-320, PJ-313) do not fit |
 | J13 | 1 | 1×4 male pin header, 2.54 mm | OLED lead |
 | J14 | 1 | 1×2 male pin header, 2.54 mm | WAKE button lead |
 | J15 | 1 | 2×3 male pin header, 2.54 mm | Spare GPIOs (optional): 3V3, GPIO48, GPIO18 on the row with the square pad; GND, GPIO19, GPIO15 on the other |
@@ -116,9 +125,12 @@ What differs from the box board:
   wall. To flash over USB, hold BOOT while plugging the network (PoE) cable in, or take the cover off.
 - **The clamp jacks sit under the ESP board's USB end** (they are 5 mm high, the ESP board is 11 mm up).
 - **HEAT** is an ordinary bottom-edge port (24 VAC on its outer two pins, as before).
+- **The bottom row's blocks sit 2 mm inside the edge** (their pins stay 10 mm in), because the case's latch screws
+  come through its back under P6 and P7. The plugs reach them through the case's window. The top row's faces are
+  0.6 mm past the edge, as on the box board.
 
-Not built or tested. The routed boards' DRC lists only ground pads that join the pour through fewer thermal spokes
-than KiCad likes; nothing is unconnected.
+Not built or tested. The routed boards' DRC is clean, or lists only ground pads that join the pour through fewer
+thermal spokes than KiCad likes; nothing is unconnected.
 
 ## Files
 
@@ -139,7 +151,7 @@ than KiCad likes; nothing is unconnected.
   running past the board edge where the pluggable headers overhang it on purpose, labels touching outlines) and, on
   the SMD board, a ground pad joined to the pour by one thermal spoke instead of two. None affect the board.
 - **Not built or tested yet.** Check before ordering:
-  - the pluggable headers' pin size against the 1.4 mm holes;
+  - the pluggable headers' pin size against the 1.2 mm holes, and that a jack seats flat with its collar over the notch;
   - JLCPCB's placement preview, especially U1's pin 1 (the KiCad coordinates have Y negative; JLCPCB reads KiCad
     files that way);
   - LCSC parts: C17673 (4.7 kΩ), C17414 (10 kΩ), C17713 (47 kΩ) and C49678 (100 nF) are JLCPCB basic parts; C15850 (10 µF),
