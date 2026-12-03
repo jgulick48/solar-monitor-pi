@@ -27,6 +27,7 @@ PORTS = [("P1", "front", 32, "GPIO33"), ("P2", "front", 48, "GPIO27"), ("P3", "f
          ("P4", "front", 80, "GPIO21"), ("P5", "back", 32, "GPIO32"), ("P6", "back", 48, "GPIO26"),
          ("P7", "back", 64, "GPIO22"), ("P8", "back", 80, "GPIO20")]
 
+BOX_HEAT_Y = 50.0              # HEAT block's centre, on the right edge
 W, H = 100.0, 60.0             # board; y = 0 is the back (BOOT) edge, y = 60 the front (RESET) edge; x = 0 the RJ45 end
 HOLES = ((4.0, 4.0), (4.0, 56.0), (96.0, 6.0), (30.0, 30.0))   # M3 mounting holes (the enclosure's standoffs: car_holes)
 ESP_X0 = -1.9                  # the ESP board's RJ45 edge (its jack ends flush with the enclosure's outside)
@@ -56,6 +57,27 @@ DIN_HOLES = ((3.3, 18.0), (3.3, 74.5), (105.5, 8.0), (107.0, 37.5), (36.0, 44.0)
 DIN_NOTCHES = ((26.1, 0.0, 35.1, 8.2), (103.3, 19.5, DIN_W, 28.5), (103.3, 46.0, DIN_W, 55.0),
                (0.0, 78.8, 6.2, DIN_H))
 
+# Port and HEAT blocks: 3-pin 3.81 mm pluggable headers. From pad 1: the block runs TERM_BODY[0]..[1] along the pins
+# and [2] (back) .. [3] (plug face) across them. The pin row sits TERM_IN from the board's edge, so the plug face is
+# 0.6 mm past the edge (the enclosures' term_out).
+TERM_PITCH = 3.81
+TERM_BODY = (-2.65, 10.27, -1.25, 8.05)
+TERM_IN = TERM_BODY[3] - 0.6
+# The DIN board's bottom row keeps its pins 10 mm in, where the 5.08 mm blocks had them: the case's latch screws
+# come through its back under P6 and P7, and nearer the edge the pins' tails would sit over their heads. These
+# blocks' faces are 1.95 mm inside the edge; the plugs reach them through the case's window.
+DIN_BOTTOM_IN = 10.0
+
+# Clamp jacks: 3.5 mm stereo, the PJ-307 hole pattern (5 pins, 5 pegs), which the CUI SJ1-3523N/3524N/3525N share
+# (the 3523N just has no switch pins). The collar the plug enters is 6 mm across on a 5 mm high body, so it hangs
+# about 0.5 mm below the board's top: the jack's S pin sits JACK_EDGE from the board's edge, with a notch in the
+# edge under the collar, as the makers' drawings show. The collar then stands 2 mm past the edge, into the case wall.
+JACK_EDGE = 4.5                # S pin to the board's edge
+JACK_NOTCH = (2.2, 1.4)        # the notch under the collar: half its width, its depth (PJ-307: 4.0 x 1.2; CUI: 4.4 x 1.4)
+JACK_BODY = (6.0, 7.7)         # the body: half its width, and how far it reaches back from the S pin
+JACK_SILK = 6.3                # half the width of its printed outline: clear of the widened T and R pads
+BOX_JACKS = (("J12", "CT1", 19.0, "CT1_GPIO16"), ("J16", "CT2", 32.0, "CT2_GPIO17"))    # on the right edge, centre y
+
 FP = "/usr/share/kicad/footprints/"
 MM = pcbnew.FromMM
 
@@ -67,9 +89,20 @@ def pt(x, y):
 def din_outline():
     """The DIN board's outline, clockwise from the top left, with the pillar notches cut out of its edges."""
     (tx0, _, tx1, ty1), (rx0, ra0, _, ra1), (_, rb0, _, rb1), (_, by0, bx1, _) = DIN_NOTCHES
-    return [(0, 0), (tx0, 0), (tx0, ty1), (tx1, ty1), (tx1, 0), (DIN_W, 0),
+    hw, d = JACK_NOTCH
+    jacks = [c for _r, _l, x, _g in sorted(DIN_JACKS, key=lambda j: j[2])
+             for c in ((x - hw, 0), (x - hw, d), (x + hw, d), (x + hw, 0))]
+    return [(0, 0)] + jacks + [(tx0, 0), (tx0, ty1), (tx1, ty1), (tx1, 0), (DIN_W, 0),
             (DIN_W, ra0), (rx0, ra0), (rx0, ra1), (DIN_W, ra1), (DIN_W, rb0), (rx0, rb0), (rx0, rb1), (DIN_W, rb1),
             (DIN_W, DIN_H), (bx1, DIN_H), (bx1, by0), (0, by0)]
+
+
+def box_outline():
+    """The box board's outline, clockwise from the top left, with the notches under the jacks' collars."""
+    hw, d = JACK_NOTCH
+    jacks = [c for _r, _l, y, _g in sorted(BOX_JACKS, key=lambda j: j[2])
+             for c in ((W, y - hw), (W - d, y - hw), (W - d, y + hw), (W, y + hw))]
+    return [(0, 0), (W, 0)] + jacks + [(W, H), (0, H)]
 
 
 def use_layout(layout):
@@ -120,7 +153,7 @@ class Board:
         return self.nets[name]
 
     def outline(self):
-        corners = din_outline() if self.layout == "din" else [(0, 0), (W, 0), (W, H), (0, H)]
+        corners = din_outline() if self.layout == "din" else box_outline()
         for (x1, y1), (x2, y2) in zip(corners, corners[1:] + corners[:1]):
             s = pcbnew.PCB_SHAPE(self.b)
             s.SetShape(pcbnew.SHAPE_T_SEGMENT)
@@ -189,23 +222,24 @@ class Board:
         return self.add("Capacitor_SMD", "C_0805_2012Metric", ref, value, x, y, rot, {"1": n1, "2": n2}, lcsc)
 
     def terminal(self, ref, label, x, y, side, nets):
-        """A 3-pin 5.08 mm pluggable header (Phoenix MSTBA footprint; the uxcell 2EDGR is the same pin layout),
-        pad 1 at (x, y), its plug face toward `side` (front: +y, back: -y, right: +x; on the right side its pins
-        run toward -y from pad 1)."""
+        """A 3-pin 3.81 mm pluggable header (Phoenix MC 1,5/3-G-3,81 footprint; the 15EDG-3.81 clones are the same
+        pin layout), pad 1 at (x, y), its plug face toward `side` (front: +y, back: -y, right: +x; on the right
+        side its pins run toward -y from pad 1). 3.81 and not 5.08 mm: two 5.08 mm plugs did not fit side by side
+        on ports 16 mm apart, and these leave about 4 mm between plugs."""
         rot = {"front": 0, "back": 180, "right": 90}[side]
-        # the real block is 15.6 x 10.5 mm: pins 2.5 mm from its back, plug face 8 mm in front of the pins
-        fp = self.add("Connector_Phoenix_MSTB", "PhoenixContact_MSTBA_2,5_3-G-5,08_1x03_P5.08mm_Horizontal",
-                      ref, label, x, y, rot, nets, crtyd=(-2.72, -2.5, 12.88, 10.6))
+        a0, a1, c0, c1 = TERM_BODY      # the block from pad 1: along the pins, and across (back to plug face)
+        fp = self.add("Connector_Phoenix_MC", "PhoenixContact_MC_1,5_3-G-3.81_1x03_P3.81mm_Horizontal",
+                      ref, label, x, y, rot, nets, crtyd=(a0, c0, a1, c1))
         fp.Reference().SetVisible(False)          # the port label names it
-        # The library's silkscreen is for Phoenix's wider block (neighbours' outlines crossed, and its pin-1 triangle
-        # sat in the "G"): instead, a plain outline of the real block, kept inside the board's edge.
+        # The library's silkscreen has a pin-1 triangle that sat in the "G": instead, a plain outline of the block,
+        # kept inside the board's edge.
         for g in fp.GraphicalItems():            # moved to the fabrication drawing, not printed (removing them from a
             if g.GetLayer() in (pcbnew.F_SilkS, pcbnew.B_SilkS):   # footprint on the board upsets KiCad's Python)
                 g.SetLayer(pcbnew.F_Fab)
-        # the block's outline (-2.72..12.88 along the pins, -2.5..10.6 across, from pad 1), turned with it
-        bx0, by0, bx1, by1 = {"front": (x - 2.72, y - 2.5, x + 12.88, y + 10.6),
-                              "back": (x - 12.88, y - 10.6, x + 2.72, y + 2.5),
-                              "right": (x - 2.5, y - 12.88, x + 10.6, y + 2.72)}[side]
+        c0 = min(c0, -2.35)      # the printed outline's back line: behind the pads, which are longer than the body is deep
+        bx0, by0, bx1, by1 = {"front": (x + a0, y + c0, x + a1, y + c1),
+                              "back": (x - a1, y - c1, x - a0, y - c0),
+                              "right": (x + c0, y - a1, x + c1, y - a0)}[side]
         x0, y0 = max(bx0 + 0.15, 0.2), max(by0 + 0.15, 0.2)
         x1, y1 = min(bx1 - 0.15, W - 0.2), min(by1 - 0.15, H - 0.2)
         r = pcbnew.PCB_SHAPE(self.b)
@@ -236,20 +270,31 @@ class Board:
 
     # ------------------------------------------------------------------ layout
     def jack(self, ref, label, x, y, rot, nets, box):
-        """A 3.5 mm jack (CUI SJ1-3523N) with its origin at (x, y); box: its body's outline (x0, y0, x1, y1)."""
-        jk = self.add("Connector_Audio", "Jack_3.5mm_CUI_SJ1-3523N_Horizontal", ref, label, x, y, rot, nets)
+        """A 3.5 mm jack with its S pin at (x, y); box: its body's outline on the board (x0, y0, x1, y1). The CUI
+        SJ1-3525N footprint is the PJ-307 pattern; its S, T and R slots are widened to the PJ-307's 1.5 x 0.8 mm
+        so either maker's part goes in."""
+        jk = self.add("Connector_Audio", "Jack_3.5mm_CUI_SJ1-3525N_Horizontal", ref, label, x, y, rot, nets)
         jk.Reference().SetVisible(False)
-        for g in list(jk.GraphicalItems()):      # the library footprint draws a board-edge cutout: not wanted here
-            if g.GetLayer() == pcbnew.Edge_Cuts:
+        for p in jk.Pads():
+            if p.GetNumber() in ("S", "T", "R"):
+                along_x = p.GetDrillSize().x > p.GetDrillSize().y
+                p.SetDrillSize(pcbnew.VECTOR2I(MM(1.5 if along_x else 0.8), MM(0.8 if along_x else 1.5)))
+                p.SetSize(pcbnew.VECTOR2I(MM(2.5 if along_x else 1.6), MM(1.6 if along_x else 2.5)))
+        for g in list(jk.GraphicalItems()):      # the library footprint draws its own piece of board edge: the
+            if g.GetLayer() == pcbnew.Edge_Cuts:  # outline has the notch already
                 jk.Remove(g)
-        for g in jk.GraphicalItems():            # its silkscreen runs past the edge (the plug end is flush with
-            if g.GetLayer() == pcbnew.F_SilkS:   # it): to the fabrication drawing, and a plain outline instead
+        for g in jk.GraphicalItems():            # its silkscreen runs past the edge: to the fabrication drawing,
+            if g.GetLayer() == pcbnew.F_SilkS:   # and a plain outline instead
                 g.SetLayer(pcbnew.F_Fab)
-        r = pcbnew.PCB_SHAPE(self.b)
-        r.SetShape(pcbnew.SHAPE_T_RECT)
-        r.SetStart(pt(box[0], box[1])); r.SetEnd(pt(box[2], box[3]))
-        r.SetLayer(pcbnew.F_SilkS); r.SetWidth(MM(0.12))
-        self.b.Add(r)
+        # three sides only: a line along the edge would run over the front pegs' holes and the notch
+        x0, y0, x1, y1 = box
+        u = {90: [(x1, y0), (x0, y0), (x0, y1), (x1, y1)], 180: [(x0, y0), (x0, y1), (x1, y1), (x1, y0)]}[rot]
+        for a, b in zip(u, u[1:]):
+            s = pcbnew.PCB_SHAPE(self.b)
+            s.SetShape(pcbnew.SHAPE_T_SEGMENT)
+            s.SetStart(pt(*a)); s.SetEnd(pt(*b))
+            s.SetLayer(pcbnew.F_SilkS); s.SetWidth(MM(0.12))
+            self.b.Add(s)
 
     def build(self):
         if self.layout == "din":
@@ -270,10 +315,10 @@ class Board:
         for i, (name, side, cx, gpio) in enumerate(DIN_PORTS):
             n = f"{name}_{gpio}"
             if side == "bottom":
-                self.terminal(f"J{3 + i}", name, cx - 5.08, H - 10.0, "front", {"1": "GND", "2": n, "3": "3V3"})
+                self.terminal(f"J{3 + i}", name, cx - TERM_PITCH, H - DIN_BOTTOM_IN, "front", {"1": "GND", "2": n, "3": "3V3"})
                 ry = H - 15.5
             else:
-                self.terminal(f"J{3 + i}", name, cx + 5.08, 10.0, "back", {"1": "GND", "2": n, "3": "3V3"})
+                self.terminal(f"J{3 + i}", name, cx + TERM_PITCH, TERM_IN, "back", {"1": "GND", "2": n, "3": "3V3"})
                 ry = 15.5
             if tht:
                 self.resistor(f"R{1 + i}", "4.7k", cx - 5.08, ry, n, "3V3")
@@ -281,16 +326,18 @@ class Board:
                 r = self.resistor(f"R{1 + i}", "4.7k", cx - 1.0, ry, n, "3V3", lcsc="C17673")
                 if side == "top":
                     r.Reference().SetPosition(pt(cx, ry + 1.7))
-            self.text(f"{name}  {gpio}", cx, H - 2.8 if side == "bottom" else 2.6, 1.2)
+            self.text(f"{name}  {gpio}", cx, H - 4.6 if side == "bottom" else 2.6, 1.2)   # inside the block's outline
             self.pin_labels(f"J{3 + i}", ("G", "D", "V"), 0, -3.4 if side == "bottom" else 3.4)
         # heat call (24 VAC, isolated) on the bottom edge: outer pins, PC814 (AC input)
-        self.terminal("J11", "HEAT", DIN_HEAT_X - 5.08, H - 10.0, "front", {"1": "HC_A", "3": "HC_B"})
+        self.terminal("J11", "HEAT", DIN_HEAT_X - TERM_PITCH, H - DIN_BOTTOM_IN, "front", {"1": "HC_A", "3": "HC_B"})
         self.pin_labels("J11", ("AC", "", "AC"), 0, -3.4, size=0.8)
-        self.text("HEAT", DIN_HEAT_X, H - 2.8, 1.2)
-        # pump current clamps: two 3.5 mm jacks on the top edge, beside each other, plug face flush with the edge.
+        self.text("HEAT", DIN_HEAT_X, H - 4.6, 1.2)
+        # pump current clamps: two 3.5 mm jacks on the top edge, beside each other, their collars past the edge.
         # They are 5 mm high: CT2 and the socket ends sit under the ESP board's USB end, 11 mm up.
         for ref, label, x, gpio in DIN_JACKS:
-            self.jack(ref, label, x, 6.3, 180, {"S": gpio, "T": "BIAS"}, (x - 6.0, 0.2, min(x + 6.0, DIN_NOTCHES[0][0] - 0.3), 6.3 + 7.7 - 0.1))
+            self.jack(ref, label, x, JACK_EDGE, 180, {"S": gpio, "T": "BIAS"},
+                      (x - JACK_SILK, 0.3, min(x + JACK_SILK, DIN_NOTCHES[0][0] - 0.3),
+                       JACK_EDGE + JACK_BODY[1] - 0.1))
             self.text(label, x, 16.0 if label == "CT1" else 15.6, 1.0, layer=pcbnew.B_SilkS, bold=True)
         hx = DIN_HEAT_X
         if tht:
@@ -339,7 +386,7 @@ class Board:
             self.repin(row, k, f"{name}_{gpio}")
         for i, (x, y) in enumerate(DIN_HOLES):
             self.add("MountingHole", "MountingHole_3.2mm_M3", f"H{i + 1}", "M3", x, y).Reference().SetVisible(False)
-        self.text("Boiler probe carrier, DIN rail  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v1", 62.0, 33.0,
+        self.text("Boiler probe carrier, DIN rail  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v2", 62.0, 33.0,
                   1.2, layer=pcbnew.B_SilkS, bold=True)
         self.text("USB", DIN_ESP_X0 + ESP_W / 2, 34.0, 0.9)
         self.text("RJ45", DIN_ESP_X0 + ESP_W / 2, 68.5, 0.9)
@@ -359,10 +406,10 @@ class Board:
         for i, (name, side, cx, gpio) in enumerate(PORTS):
             n = f"{name}_{gpio}"
             if side == "front":
-                self.terminal(f"J{3 + i}", name, cx - 5.08, 50.0, "front", {"1": "GND", "2": n, "3": "3V3"})
+                self.terminal(f"J{3 + i}", name, cx - TERM_PITCH, H - TERM_IN, "front", {"1": "GND", "2": n, "3": "3V3"})
                 ry = 44.5
             else:
-                self.terminal(f"J{3 + i}", name, cx + 5.08, 10.0, "back", {"1": "GND", "2": n, "3": "3V3"})
+                self.terminal(f"J{3 + i}", name, cx + TERM_PITCH, TERM_IN, "back", {"1": "GND", "2": n, "3": "3V3"})
                 ry = 15.5
             if tht:     # the back row sits 1.6 mm further left, clear of the CT1 jack
                 self.resistor(f"R{1 + i}", "4.7k", cx - (5.08 if side == "front" else 6.7), ry, n, "3V3")
@@ -377,27 +424,15 @@ class Board:
         # R10, the pull-up, is 47k: R9 gives the LEDs about 2 mA on average, and a PC814 of the lowest rank passes
         # as little as 20% of that, which could not pull 10k (0.33 mA) low with any margin; 47k needs 0.07 mA.
         # under the ESP board (11 mm above: room for low parts).
-        self.terminal("J11", "HEAT", 90.5, 55.16, "right", {"1": "HC_A", "3": "HC_B"})
+        self.terminal("J11", "HEAT", W - TERM_IN, BOX_HEAT_Y + TERM_PITCH, "right", {"1": "HC_A", "3": "HC_B"})
         self.pin_labels("J11", ("AC", "", "AC"), -3.0, 0, pcbnew.B_SilkS, 0.8)    # 24 VAC, on the outer pins
         self.text("HEAT", 96.0, 41.0, 0.9)
-        # pump current clamps: two 3.5 mm jacks (CUI SJ1-3523N), plug face flush with the right edge. The SCT-013's
-        # plug uses tip and sleeve only: sleeve to the ADC input, tip to BIAS (OpenEnergyMonitor's convention), ring
-        # not connected.
-        for ref, label, y, gpio in (("J12", "CT1", 19.0, "CT1_GPIO16"), ("J16", "CT2", 32.0, "CT2_GPIO17")):
-            jk = self.add("Connector_Audio", "Jack_3.5mm_CUI_SJ1-3523N_Horizontal", ref, label, W - 6.3, y, 90,
-                          {"S": gpio, "T": "BIAS"})
-            jk.Reference().SetVisible(False)
-            for g in list(jk.GraphicalItems()):      # the library footprint draws a board-edge cutout: not wanted here
-                if g.GetLayer() == pcbnew.Edge_Cuts:
-                    jk.Remove(g)
-            for g in jk.GraphicalItems():            # its silkscreen runs past the edge (the plug end is flush with
-                if g.GetLayer() == pcbnew.F_SilkS:   # it): to the fabrication drawing, and a plain outline instead
-                    g.SetLayer(pcbnew.F_Fab)
-            r = pcbnew.PCB_SHAPE(self.b)
-            r.SetShape(pcbnew.SHAPE_T_RECT)
-            r.SetStart(pt(W - 6.3 - 7.7 + 0.1, y - 6.0)); r.SetEnd(pt(W - 0.2, y + 6.0))
-            r.SetLayer(pcbnew.F_SilkS); r.SetWidth(MM(0.12))
-            self.b.Add(r)
+        # pump current clamps: two 3.5 mm jacks on the right edge, their collars past the edge. The SCT-013's plug
+        # uses tip and sleeve only: sleeve to the ADC input, tip to BIAS (OpenEnergyMonitor's convention); ring and
+        # the PJ-307's two switch contacts are not connected.
+        for ref, label, y, gpio in BOX_JACKS:
+            self.jack(ref, label, W - JACK_EDGE, y, 90, {"S": gpio, "T": "BIAS"},
+                      (W - JACK_EDGE - JACK_BODY[1] + 0.1, y - JACK_SILK, W - 0.3, y + JACK_SILK))
             self.text(label, 81.5, y, 1.0, bold=True)
         if tht:
             self.resistor("R10", "47k", 44.5, 25.0, "HEAT_GPIO46", "3V3")
@@ -451,7 +486,7 @@ class Board:
         # mounting holes (M3) in the corners left free
         for i, (x, y) in enumerate(HOLES):
             self.add("MountingHole", "MountingHole_3.2mm_M3", f"H{i + 1}", "M3", x, y).Reference().SetVisible(False)
-        self.text("Boiler probe carrier  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v2", 52.0, 57.0, 1.2,
+        self.text("Boiler probe carrier  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v3", 52.0, 57.0, 1.2,
                   layer=pcbnew.B_SilkS, bold=True)
         self.text("RESET >", 16.1, 41.8, 0.8)
         self.text("< BOOT", 16.1, 18.2, 0.8)

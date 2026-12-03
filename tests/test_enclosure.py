@@ -58,11 +58,25 @@ class EnclosureFitsCarrier(unittest.TestCase):
         self.assertEqual(scad("port_x"), sorted({x for _n, _s, x, _g in self.c["PORTS"]}))
 
     def test_jacks_and_heat(self):
-        box = self.src[self.src.index("def build_box"):]          # the DIN layout has its own jacks (DIN_JACKS)
-        jacks = re.findall(r'\("(J1[26])", "(CT[12])", ([\d.]+), "', box)
-        self.assertEqual(scad("ct_jack_y"), [self.H - float(y) for _r, _l, y in sorted(jacks, key=lambda j: j[1])])
-        pin1 = float(re.search(r'self\.terminal\("J11", "HEAT", [\d.]+, ([\d.]+),', box).group(1))
-        self.assertEqual([round(v, 2) for v in scad("heat_y")], [round(self.H - pin1, 2), round(self.H - pin1 + 2 * 5.08, 2)])
+        c = self.c                                                 # the DIN layout has its own jacks (DIN_JACKS)
+        self.assertEqual(scad("ct_jack_y"), [self.H - y for _r, _l, y, _g in sorted(c["BOX_JACKS"], key=lambda j: j[1])])
+        mid, pitch = self.H - c["BOX_HEAT_Y"], c["TERM_PITCH"]
+        self.assertEqual([round(v, 2) for v in scad("heat_y")], [round(mid - pitch, 2), round(mid + pitch, 2)])
+        self.assertIn('self.terminal("J11", "HEAT", W - TERM_IN, BOX_HEAT_Y + TERM_PITCH, "right"', self.src)
+
+    def test_terminal_blocks_and_jacks(self):
+        """The case's block width is the header's, and the jack's collar reaches the wall: it stands
+        (collar front - JACK_EDGE) past the board's edge, more than the gap between the board and the wall."""
+        c = self.c
+        a0, a1, _c0, c1 = c["TERM_BODY"]
+        self.assertAlmostEqual(scad("term_w"), round(a1 - a0, 1), places=1)
+        self.assertAlmostEqual(a0 + a1, 2 * c["TERM_PITCH"])        # the block is centred on its middle pin
+        self.assertAlmostEqual(scad("term_out"), 0.6)
+        self.assertIn("TERM_IN = TERM_BODY[3] - 0.6", self.src)
+        self.assertGreater(6.3 - c["JACK_EDGE"], scad("gap") + 1.0)
+        self.assertLess(6.5 - c["JACK_EDGE"], scad("gap") + scad("wall"))       # and not past the outside
+        self.assertGreaterEqual(scad("ct_hole_d"), 6.0 + 1.0)
+        self.assertEqual(scad("ct_axis_h"), 2.5)
 
 
 if __name__ == "__main__":

@@ -16,8 +16,8 @@ reads the readings from Home Assistant. The wiki's *Boiler, propane and notifica
 | DIN-rail version | The same circuit on a board laid out for a DIN rail (`carrier/`, the `din-tht` and `din-smd` boards) and a case that clips onto a 35 mm rail (`enclosure/boiler-probes-din.scad`): ports up and down, nothing on the sides. Same pins, same firmware |
 | PoE switch port or injector | 802.3af |
 | 3 to 8 × DS18B20 waterproof probes | Stainless sleeve with **silicone** cable (rated to about 125 °C); 6 mm sleeves fit most wells |
-| 9 × 3-pin 5.08 mm pluggable terminal blocks | 8 probe ports and HEAT (e.g. uxcell's sets) |
-| 2 × 3.5 mm stereo jacks, CUI SJ1-3523N (through-hole, right-angle) | The pump clamps plug straight in |
+| 9 × 3-pin 3.81 mm pluggable terminal blocks (15EDG-3.81 or Phoenix MC 1,5/3) | 8 probe ports and HEAT |
+| 2 × 3.5 mm stereo jacks, PJ-307 or CUI SJ1-3523N (through-hole, right-angle) | The pump clamps plug straight in |
 | Optional: 0.96" SSD1306 I²C OLED module and a 12 mm panel-mount momentary button | The display in the top, and the WAKE button beside it |
 | Optional: 2 × SCT-013 current clamps (1 V output) | Boiler and floor pump current, with their 3.5 mm plugs as they come; the bias parts are on the carrier |
 | Thermal paste, pipe clamps, pipe insulation | For the pipe-mounted probes |

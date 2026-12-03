@@ -106,7 +106,7 @@ Render it like the box, with `boiler-probes-din.scad` and `PART` set to `base`, 
 | Parameter | Now | What to measure |
 | --- | --- | --- |
 | `term_h` | 13 mm | Height of a pluggable block with its plug in, above the carrier (sets the port windows) |
-| `ct_axis_h` | 3 mm | The 3.5 mm jacks' bore centre above the carrier (sets the CT holes) |
+| `ct_axis_h` | 2.5 mm | The 3.5 mm jacks' bore centre above the carrier (sets the CT holes); from the jacks' drawings, not measured |
 | `poe_x`, `poe_l`, `poe_w`, `poe_y` | 19, 52, 27, 0 mm | The PoE module's footprint on the ESP board |
 | `poe_top` | 14 mm | ESP board top to the PoE module's top |
 | `btn_z` | −1.5 mm | RESET and BOOT's centre height from the ESP board's bottom |

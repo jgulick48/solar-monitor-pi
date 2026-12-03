@@ -81,11 +81,12 @@ class DinCaseFitsDinCarrier(unittest.TestCase):
 
     def test_latch_screws_clear_the_port_pins(self):
         """The latch's anchor screws come through the floor under the bottom ports: their heads stay 5 mm (centre
-        to centre) from the ports' pins, which build_din() puts 10 mm in from the bottom edge, 5.08 mm apart."""
+        to centre) from the ports' pins, which build_din() puts DIN_BOTTOM_IN from the bottom edge, TERM_PITCH apart."""
         c = self.c
         gap, wall = scad("gap"), scad("wall")
-        pins = [(x + d, c["DIN_H"] - 10.0) for _n, s, x, _g in c["DIN_PORTS"] if s == "bottom" for d in (-5.08, 0, 5.08)]
-        pins += [(c["DIN_HEAT_X"] + d, c["DIN_H"] - 10.0) for d in (-5.08, 5.08)]
+        p, row = c["TERM_PITCH"], c["DIN_H"] - c["DIN_BOTTOM_IN"]
+        pins = [(x + d, row) for _n, s, x, _g in c["DIN_PORTS"] if s == "bottom" for d in (-p, 0, p)]
+        pins += [(c["DIN_HEAT_X"] + d, row) for d in (-p, p)]
         for d in (-1, 1):
             sx = scad("latch_x") + d * scad("anchor_screw_dx") - wall - gap         # case x -> board x
             sy = c["DIN_H"] - (scad("anchor_screw_y") - wall - gap)                 # case y (up) -> board y (down)
@@ -94,10 +95,12 @@ class DinCaseFitsDinCarrier(unittest.TestCase):
     def test_nothing_sits_in_a_notch(self):
         """Ports, jacks, HEAT and mounting holes stay clear of the cut-outs."""
         c = self.c
-        things = [(x - 7.8, 0, x + 7.8, 12.5) for _n, s, x, _g in c["DIN_PORTS"] if s == "top"]
-        things += [(x - 7.8, c["DIN_H"] - 12.5, x + 7.8, c["DIN_H"]) for _n, s, x, _g in c["DIN_PORTS"] if s == "bottom"]
-        things += [(c["DIN_HEAT_X"] - 7.8, c["DIN_H"] - 12.5, c["DIN_HEAT_X"] + 7.8, c["DIN_H"])]
-        things += [(x - 6, 0, x + 6, 14) for _r, _l, x, _g in c["DIN_JACKS"]]
+        hw = (c["TERM_BODY"][1] - c["TERM_BODY"][0]) / 2
+        things = [(x - hw, 0, x + hw, 12.5) for _n, s, x, _g in c["DIN_PORTS"] if s == "top"]
+        things += [(x - hw, c["DIN_H"] - 12.5, x + hw, c["DIN_H"]) for _n, s, x, _g in c["DIN_PORTS"] if s == "bottom"]
+        things += [(c["DIN_HEAT_X"] - hw, c["DIN_H"] - 12.5, c["DIN_HEAT_X"] + hw, c["DIN_H"])]
+        jw, jback = c["JACK_BODY"]
+        things += [(x - jw, 0, x + jw, c["JACK_EDGE"] + jback) for _r, _l, x, _g in c["DIN_JACKS"]]
         things += [(x - 2.8, y - 2.8, x + 2.8, y + 2.8) for x, y in c["DIN_HOLES"]]
         for ax0, ay0, ax1, ay1 in things:
             self.assertTrue(0 <= ax0 and ax1 <= c["DIN_W"] and 0 <= ay0 and ay1 <= c["DIN_H"], (ax0, ay0, ax1, ay1))

@@ -33,9 +33,9 @@ ct_jack_x = [6.5, 19.5];   // CT1, CT2 jacks, on the top edge
 pillars = [[26.6, 0, 34.6, 7.7], [103.8, 20.0, 111.5, 28.0], [103.8, 46.5, 111.5, 54.5], [0, 79.3, 5.7, 88.0]];
 pillar_screw = [[30.6, 3.7], [107.8, 24.0], [107.8, 50.5], [2.7, 84.0]];
 pillar_cover_x1 = [34.6, 111.5, 111.5, 7.7];   // the same pillars above the split (the last one wider)
-term_w = 15.6;             // a 3-pin 5.08 mm pluggable header's width
+term_w = 12.9;             // a 3-pin 3.81 mm pluggable header's width
 term_h = 13.0;             // MEASURE: the mated plug's height above the carrier
-ct_axis_h = 3.0;           // MEASURE: the jack's bore centre above the carrier
+ct_axis_h = 2.5;           // the jack's bore centre above the carrier (half its 5 mm body)
 ct_hole_d = 8.5;
 
 /* [ESP32-P4-ETH, from Waveshare's drawing] */
