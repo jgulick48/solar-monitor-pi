@@ -1,7 +1,7 @@
 """Builds the boiler probe carrier board (KiCad 9) from this script: placement, nets and labels.
 Routing is done by Freerouting afterwards (see build.sh); this script's `finish` step adds the ground pours.
 
-  python3 build_board.py place <tht|smd> out.kicad_pcb [box|din]     # placed and netted, not routed -> export DSN
+  python3 build_board.py place <tht|smd> out.kicad_pcb [box|din] [3.81|5.08]   # placed and netted -> export DSN
   python3 build_board.py finish in.kicad_pcb routes.ses out.kicad_pcb [box|din]   # import the routes, GND pours
   python3 build_board.py clean in.kicad_pcb out.kicad_pcb   # remove dangling track ends (run before the DRC)
 
@@ -57,12 +57,33 @@ DIN_HOLES = ((3.3, 18.0), (3.3, 74.5), (105.5, 8.0), (107.0, 37.5), (36.0, 44.0)
 DIN_NOTCHES = ((26.1, 0.0, 35.1, 8.2), (103.3, 19.5, DIN_W, 28.5), (103.3, 46.0, DIN_W, 55.0),
                (0.0, 78.8, 6.2, DIN_H))
 
-# Port and HEAT blocks: 3-pin 3.81 mm pluggable headers. From pad 1: the block runs TERM_BODY[0]..[1] along the pins
-# and [2] (back) .. [3] (plug face) across them. The pin row sits TERM_IN from the board's edge, so the plug face is
-# 0.6 mm past the edge (the enclosures' term_out).
+# Port and HEAT blocks: 3-pin pluggable headers, 3.81 mm (the default) or 5.08 mm, on the same 16 mm port centres.
+# From pad 1: the block runs TERM_BODY[0]..[1] along the pins and [2] (back) .. [3] (plug face) across them. The pin
+# row sits TERM_IN from the board's edge, so the plug face is 0.6 mm past the edge (the enclosures' term_out).
+#   3.81: Phoenix MC 1,5/3-G-3,81 footprint (15EDG-3.81 clones). 12.9 mm wide: about 3 mm between neighbours.
+#   5.08: Phoenix MSTBA 2,5/3-G-5,08 footprint (2EDG clones). Only OPEN-ended headers (2EDGR: no side walls,
+#         15.24 mm wide) take two plugs side by side; closed-ended ones (2EDGRC, Phoenix: 16.6 to 17.2 mm) do not.
 TERM_PITCH = 3.81
 TERM_BODY = (-2.65, 10.27, -1.25, 8.05)
 TERM_IN = TERM_BODY[3] - 0.6
+TERM_FP = ("Connector_Phoenix_MC", "PhoenixContact_MC_1,5_3-G-3.81_1x03_P3.81mm_Horizontal")
+TERM_508_PITCH = 5.08
+TERM_508_BODY = (-2.72, 12.88, -2.5, 10.6)
+TERM_508_IN = TERM_508_BODY[3] - 0.6
+TERM_508_FP = ("Connector_Phoenix_MSTB", "PhoenixContact_MSTBA_2,5_3-G-5,08_1x03_P5.08mm_Horizontal")
+TERM_NAME = "3.81"
+BOX_HEAT_OUT_508 = 0.5
+
+
+def use_terminals(name):
+    """Point TERM_* at the block size being built: "3.81" or "5.08"."""
+    global TERM_PITCH, TERM_BODY, TERM_IN, TERM_FP, TERM_NAME
+    if name == "5.08":
+        TERM_PITCH, TERM_BODY, TERM_IN, TERM_FP = TERM_508_PITCH, TERM_508_BODY, TERM_508_IN, TERM_508_FP
+    elif name != "3.81":
+        raise SystemExit(f"unknown terminal pitch: {name}")
+    TERM_NAME = name
+
 
 # Clamp jacks: 3.5 mm stereo, the PJ-307 hole pattern (5 pins, 5 pegs), which the CUI SJ1-3523N/3524N/3525N share
 # (the 3523N just has no switch pins). The collar the plug enters is 6 mm across on a 5 mm high body, so it hangs
@@ -218,14 +239,11 @@ class Board:
         return self.add("Capacitor_SMD", "C_0805_2012Metric", ref, value, x, y, rot, {"1": n1, "2": n2}, lcsc)
 
     def terminal(self, ref, label, x, y, side, nets):
-        """A 3-pin 3.81 mm pluggable header (Phoenix MC 1,5/3-G-3,81 footprint; the 15EDG-3.81 clones are the same
-        pin layout), pad 1 at (x, y), its plug face toward `side` (front: +y, back: -y, right: +x; on the right
-        side its pins run toward -y from pad 1). 3.81 and not 5.08 mm: two 5.08 mm plugs did not fit side by side
-        on ports 16 mm apart, and these leave about 4 mm between plugs."""
+        """A 3-pin pluggable header of the size use_terminals() chose, pad 1 at (x, y), its plug face toward `side`
+        (front: +y, back: -y, right: +x; on the right side its pins run toward -y from pad 1)."""
         rot = {"front": 0, "back": 180, "right": 90}[side]
         a0, a1, c0, c1 = TERM_BODY      # the block from pad 1: along the pins, and across (back to plug face)
-        fp = self.add("Connector_Phoenix_MC", "PhoenixContact_MC_1,5_3-G-3.81_1x03_P3.81mm_Horizontal",
-                      ref, label, x, y, rot, nets, crtyd=(a0, c0, a1, c1))
+        fp = self.add(TERM_FP[0], TERM_FP[1], ref, label, x, y, rot, nets, crtyd=(a0, c0, a1, c1))
         fp.Reference().SetVisible(False)          # the port label names it
         # The library's silkscreen has a pin-1 triangle that sat in the "G": instead, a plain outline of the block,
         # kept inside the board's edge.
@@ -395,7 +413,7 @@ class Board:
             self.repin(row, k, f"{name}_{gpio}")
         for i, (x, y) in enumerate(DIN_HOLES):
             self.add("MountingHole", "MountingHole_3.2mm_M3", f"H{i + 1}", "M3", x, y).Reference().SetVisible(False)
-        self.text("Boiler probe carrier, DIN rail  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v3", 62.0, 33.0,
+        self.text("Boiler probe carrier, DIN rail  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v3  " + TERM_NAME + " mm", 62.0, 33.0,
                   1.2, layer=pcbnew.B_SilkS, bold=True)
         self.text("USB", DIN_ESP_X0 + ESP_W / 2, 34.0, 0.9)
         self.text("RJ45", DIN_ESP_X0 + ESP_W / 2, 68.5, 0.9)
@@ -433,7 +451,9 @@ class Board:
         # R10, the pull-up, is 47k: R9 gives the LEDs about 2 mA on average, and a PC814 of the lowest rank passes
         # as little as 20% of that, which could not pull 10k (0.33 mA) low with any margin; 47k needs 0.07 mA.
         # under the ESP board (11 mm above: room for low parts).
-        self.terminal("J11", "HEAT", W - TERM_IN, BOX_HEAT_Y + TERM_PITCH, "right", {"1": "HC_A", "3": "HC_B"})
+        # a 5.08 mm HEAT block sits 0.5 mm further out (its face 1.1 mm past the edge), clear of P4's block
+        self.terminal("J11", "HEAT", W - TERM_IN + (BOX_HEAT_OUT_508 if TERM_NAME == "5.08" else 0), BOX_HEAT_Y + TERM_PITCH,
+                      "right", {"1": "HC_A", "3": "HC_B"})
         self.pin_labels("J11", ("AC", "", "AC"), -3.0, 0, pcbnew.B_SilkS, 0.8)    # 24 VAC, on the outer pins
         self.text("HEAT", 96.0, 41.0, 0.9)
         # pump current clamps: two 3.5 mm jacks on the right edge, their collars past the edge. The SCT-013's plug
@@ -494,7 +514,7 @@ class Board:
         # mounting holes (M3) in the corners left free
         for i, (x, y) in enumerate(HOLES):
             self.add("MountingHole", "MountingHole_3.2mm_M3", f"H{i + 1}", "M3", x, y).Reference().SetVisible(False)
-        self.text("Boiler probe carrier  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v3", 52.0, 57.0, 1.2,
+        self.text("Boiler probe carrier  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v3  " + TERM_NAME + " mm", 52.0, 57.0, 1.2,
                   layer=pcbnew.B_SilkS, bold=True)
         self.text("RESET >", 16.1, 41.8, 0.8)
         self.text("< BOOT", 16.1, 18.2, 0.8)
@@ -543,6 +563,7 @@ def clean(path_in, path_out):
 
 if __name__ == "__main__":
     if sys.argv[1] == "place":
+        use_terminals(sys.argv[5] if len(sys.argv) > 5 else "3.81")
         brd = Board(sys.argv[2], sys.argv[4] if len(sys.argv) > 4 else "box")
         brd.build()
         brd.b.Save(sys.argv[3])

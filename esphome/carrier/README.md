@@ -43,15 +43,17 @@ works with most parts: if its heat call never reads on, swap R10 for 47 kΩ.
 RESET and BOOT on the ESP board stay reachable through the enclosure's side holes: nothing tall sits in line with
 them (x = 16.1 mm).
 
-The probe ports and the HEAT input use 3-pin **3.81 mm pluggable** terminal blocks (right-angle header on the
-board, screw plug on the cable): the 15EDG-3.81 family, or Phoenix MC 1,5/3-G-3,81 with the MC 1,5/3-ST-3,81 plug.
-Nine sets are needed. The footprint is KiCad's Phoenix MC 1,5/3-G-3,81 (1.2 mm holes); check that the headers' pins
-fit before ordering.
+The probe ports and the HEAT input use 3-pin **pluggable** terminal blocks (right-angle header on the board, screw
+plug on the cable). Nine sets are needed. Every board comes in two versions, for two block sizes on the same 16 mm
+port spacing; the size is printed on the back with the version (box v3, DIN v3):
 
-The earlier boards (box v2, DIN v1; the version is printed on the back) used 5.08 mm blocks on the same 16 mm port
-spacing, and two plugs did not fit side by side. These are box v3 and DIN v3 (DIN v2 had its bottom row 2 mm
-inside the edge).
-A 3.81 mm block is 12.9 mm wide, which leaves about 3 mm between neighbours. The ports have not moved.
+| Blocks | Boards (`fab/`) | Header to buy | Footprint |
+| --- | --- | --- | --- |
+| **3.81 mm** (the default) | `tht`, `smd`, `din-tht`, `din-smd` | 15EDG-3.81, or Phoenix MC 1,5/3-G-3,81 with the MC 1,5/3-ST-3,81 plug. Any of them fits: a block is 12.9 mm wide, about 3 mm clear of its neighbour | KiCad's Phoenix MC 1,5/3-G-3,81, 1.2 mm holes |
+| **5.08 mm** | `tht-508`, `smd-508`, `din-tht-508`, `din-smd-508` | **Open-ended** headers only: 2EDGR (no side walls, 15.24 mm wide). Closed-ended ones (2EDGRC, Phoenix MSTBA: 16.6 to 17.2 mm) are wider than the port spacing, so two plugs will not go in side by side | KiCad's Phoenix MSTBA 2,5/3-G-5,08, 1.4 mm holes |
+
+Check that the headers' pins fit the holes before ordering. The earlier boards (box v2, DIN v1) were 5.08 mm only,
+which is how the closed-ended headers' problem was found.
 
 **The clamp jacks** use the PJ-307 hole pattern: five pins and five plastic pegs. The CUI SJ1-3523N, SJ1-3524N and
 SJ1-3525N have the same pattern (the 3523N without the two switch pins), so any of them fits. The jack's collar is
@@ -65,8 +67,8 @@ Soldered to the board (checked against `fab/tht/carrier-tht.kicad_pcb`):
 | Ref | Qty | Part | Notes |
 | --- | --- | --- | --- |
 | J1, J2 | 2 | 1×20 female pin header, 2.54 mm, 8.5 mm tall | Sockets for the ESP32-P4-ETH |
-| J3–J10 | 8 | 3-pin 3.81 mm pluggable terminal block (right-angle header + screw plug; 15EDG-3.81 or Phoenix MC 1,5/3-G-3,81 + MC 1,5/3-ST-3,81) | Probe ports P1–P8 |
-| J11 | 1 | 3-pin 3.81 mm pluggable terminal block, as above | HEAT (24 VAC on the outer pins) |
+| J3–J10 | 8 | 3-pin pluggable terminal block (right-angle header + screw plug): 3.81 mm, or open-ended 5.08 mm on the `-508` boards (see above) | Probe ports P1–P8 |
+| J11 | 1 | 3-pin pluggable terminal block, as above | HEAT (24 VAC on the outer pins) |
 | J12, J16 | 2 | 3.5 mm stereo jack, through-hole, right-angle: PJ-307 (5-pin), or CUI SJ1-3523N / SJ1-3525N | Pump clamps CT1, CT2. The holes are the PJ-307 pattern; other 3.5 mm jacks (PJ-320, PJ-313) do not fit |
 | J13 | 1 | 1×4 male pin header, 2.54 mm | OLED lead |
 | J14 | 1 | 1×2 male pin header, 2.54 mm | WAKE button lead |
@@ -138,12 +140,12 @@ thermal spokes than KiCad likes; nothing is unconnected.
 | File | What |
 | --- | --- |
 | `build_board.py` | Builds the board in KiCad 9's Python: parts, placement, nets, labels; then imports the routes and adds the ground pours |
-| `build.sh` | The whole build in Docker: place, route with [Freerouting](https://github.com/freerouting/freerouting) 2.1.0, ground pours, DRC, Gerbers, drill files, renders, and for SMD the JLCPCB files. Variants: `tht`, `smd`, `din-tht`, `din-smd` (all four by default) |
+| `build.sh` | The whole build in Docker: place, route with [Freerouting](https://github.com/freerouting/freerouting) 2.1.0, ground pours, DRC, Gerbers, drill files, renders, and for SMD the JLCPCB files. Variants: `tht`, `smd`, `din-tht`, `din-smd` with 3.81 mm blocks, and the same four with `-508` for 5.08 mm blocks (all eight by default) |
 | `schematic.py`, `schematic.svg` | The circuit diagram above and the script that draws it (plain Python, no KiCad needed) |
 | `jlc_files.py` | JLCPCB's BOM and placement (CPL) files for the SMD version |
 | `fab/<variant>/carrier-*.kicad_pcb` | The routed board, to open in KiCad |
 | `fab/<variant>/carrier-*-gerbers.zip` | **Upload this to the PCB maker**: Gerbers and drill files |
-| `fab/smd/` and `fab/din-smd/`: `carrier-*-jlc-bom.csv`, `-cpl.csv` | For JLCPCB's assembly service (top side) |
+| `fab/smd*/` and `fab/din-smd*/`: `carrier-*-jlc-bom.csv`, `-cpl.csv` | For JLCPCB's assembly service (top side) |
 | `fab/<variant>/drc.rpt` | KiCad's design rule check |
 
 ## Status
@@ -163,4 +165,4 @@ thermal spokes than KiCad likes; nothing is unconnected.
 ## Building
 
 On a machine with Docker, put `freerouting.jar` (v2.1.0 from the Freerouting releases page) in this folder and run
-`./build.sh` (or name the variants: `./build.sh tht`, `./build.sh din-tht din-smd`). Freerouting's routes differ a little from run to run.
+`./build.sh` (or name the variants: `./build.sh tht`, `./build.sh din-tht din-smd-508`). It builds all eight by default. Freerouting's routes differ a little from run to run.

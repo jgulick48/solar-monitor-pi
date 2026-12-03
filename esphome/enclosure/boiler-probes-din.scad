@@ -33,7 +33,10 @@ ct_jack_x = [6.5, 19.5];   // CT1, CT2 jacks, on the top edge
 pillars = [[26.6, 0, 34.6, 7.7], [103.8, 20.0, 111.5, 28.0], [103.8, 46.5, 111.5, 54.5], [0, 79.3, 5.7, 88.0]];
 pillar_screw = [[30.6, 3.7], [107.8, 24.0], [107.8, 50.5], [2.7, 84.0]];
 pillar_cover_x1 = [34.6, 111.5, 111.5, 7.7];   // the same pillars above the split (the last one wider)
-term_w = 12.9;             // a 3-pin 3.81 mm pluggable header's width
+term = 3.81;               // the carrier's port blocks: 3.81 (the default) or 5.08 mm pitch. Render the base with
+                           // -D term=5.08 for the 5.08 mm boards (din-base-508.stl); the other parts are the same
+term_w = term == 5.08 ? 15.6 : 12.9;   // a 3-pin block's width
+term_win = 0.5;            // room each side of a block in its window
 term_h = 13.0;             // MEASURE: the mated plug's height above the carrier
 ct_axis_h = 2.5;           // the jack's bore centre above the carrier (half its 5 mm body)
 ct_hole_d = 8.5;
@@ -223,12 +226,13 @@ module shell() {
         // bottom wall. Network jack: behind the split a slot as wide as the ESP board, in front a U around the jack
         translate([esp_x0 - 0.5, -1, esp_z - 0.5]) cube([board_w + 1, wall + 2, split - esp_z + 0.51]);
         translate([esp_x0 + board_w - rj45_y - rj45_w - 0.4, -1, esp_z]) cube([rj45_w + 0.8, wall + 2, jack_top - esp_z]);
-        // P5-P8 and HEAT: one window, open to the split
-        translate([bx(port_bottom_x[0]) - term_w / 2 - 0.5, -1, term_z[0]])
-            cube([bx(heat_x) - bx(port_bottom_x[0]) + term_w + 1, wall + 2, split - term_z[0] + 0.01]);
+        // P5-P8 and HEAT: a window each, open to the split, just wider than the block (3.81 mm blocks leave a
+        // 2.1 mm post between windows; 5.08 mm ones run together into one window)
+        for (x = concat(port_bottom_x, [heat_x])) translate([bx(x) - term_w / 2 - term_win, -1, term_z[0]])
+            cube([term_w + 2 * term_win, wall + 2, split - term_z[0] + 0.01]);
         // top wall: P1-P4, the clamp jacks' holes and a tunnel for a USB-C plug
-        translate([bx(port_top_x[0]) - term_w / 2 - 0.5, out_w - wall - 1, term_z[0]])
-            cube([bx(port_top_x[3]) - bx(port_top_x[0]) + term_w + 1, wall + 2, split - term_z[0] + 0.01]);
+        for (x = port_top_x) translate([bx(x) - term_w / 2 - term_win, out_w - wall - 1, term_z[0]])
+            cube([term_w + 2 * term_win, wall + 2, split - term_z[0] + 0.01]);
         for (x = ct_jack_x)
             translate([bx(x), out_w - wall - 1, car_z + car_t + ct_axis_h]) rotate([-90, 0, 0]) cylinder(d = ct_hole_d, h = wall + 2);
         translate([esp_x0 + board_w / 2 - 7, out_w - wall - 1, esp_z + pcb_t + usbc_h / 2 - 4]) cube([14, wall + 2, 8]);

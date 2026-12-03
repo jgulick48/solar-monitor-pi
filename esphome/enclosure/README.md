@@ -28,9 +28,12 @@ buttons and the PoE module. They're in OpenSCAD's preview only, never in the STL
 - **ESP32 board:** plugs into the carrier's sockets 11 mm above it. Its **RJ45 jack's front is flush with the
   outside** of the end wall, so the latch can be pressed to unplug it: the board's end sits in the base's slot, and
   the cover's end wall fits around the jack.
-- **Probe ports:** the pluggable blocks' faces are at the carrier's edges, in long windows in the front (P1–P4) and
-  back (P5–P8) walls, so probes plug and unplug from outside. The windows are open-topped slots in the base, closed
-  by the cover. The **HEAT** block is behind a window in the USB-C end
+- **Probe ports:** the pluggable blocks' faces are at the carrier's edges, each in its own window in the front
+  (P1–P4) and back (P5–P8) walls, so probes plug and unplug from outside. A window is 0.5 mm wider than the block
+  each side, with a 2.1 mm post between neighbours; the windows are open-topped slots in the base, closed by the
+  cover. That is for the 3.81 mm boards. **For a 5.08 mm board print `base-508.stl`** (or `din-base-508.stl`): its
+  blocks are wider than the port spacing, so each row has one long window. The cover and every other part are the
+  same for both. The **HEAT** block is behind a window in the USB-C end
   wall, and the pump clamps' plugs go into the carrier's 3.5 mm jacks through two round 8.5 mm holes below the USB
   opening, labelled **CT1** and **CT2**. Each port's name is engraved
   above or below it.
@@ -105,7 +108,8 @@ Render it like the box, with `boiler-probes-din.scad` and `PART` set to `base`, 
 
 | Parameter | Now | What to measure |
 | --- | --- | --- |
-| `term_h` | 13 mm | Height of a pluggable block with its plug in, above the carrier (sets the port windows) |
+| `term` | 3.81 | The carrier's block size, 3.81 or 5.08: sets the windows' width. `-D term=5.08` renders the `-508` bases |
+| `term_h` | 13 mm | Height of a pluggable block with its plug in, above the carrier (sets the port windows). Made for the 5.08 mm blocks; a 3.81 mm plug is lower, so its windows have room above it |
 | `ct_axis_h` | 2.5 mm | The 3.5 mm jacks' bore centre above the carrier (sets the CT holes); from the jacks' drawings, not measured |
 | `poe_x`, `poe_l`, `poe_w`, `poe_y` | 19, 52, 27, 0 mm | The PoE module's footprint on the ESP board |
 | `poe_top` | 14 mm | ESP board top to the PoE module's top |

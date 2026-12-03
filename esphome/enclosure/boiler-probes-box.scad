@@ -29,7 +29,10 @@ esp_x = -1.9;
 esp_y = 19.5;
 // Probe ports: 4 along the front edge, 4 along the back, centred at these carrier x; HEAT and the CT jacks on the right edge
 port_x = [32, 48, 64, 80];
-term_w = 12.9;             // a 3-pin 3.81 mm pluggable header's width
+term = 3.81;               // the carrier's port blocks: 3.81 (the default) or 5.08 mm pitch. Render the base with
+                           // -D term=5.08 for the 5.08 mm boards (base-508.stl); the cover is the same for both
+term_w = term == 5.08 ? 15.6 : 12.9;   // a 3-pin block's width
+term_win = 0.5;            // room each side of a block in its window
 term_h = 13.0;             // MEASURE: the mated plug's height above the carrier
 term_out = 0.6;            // the header's face, past the carrier's edge
 // The pump clamps' 3.5 mm jacks (PJ-307 or CUI SJ1-3523N; the collar stands 2 mm past the carrier's right edge, into
@@ -38,7 +41,7 @@ term_out = 0.6;            // the header's face, past the carrier's edge
 ct_jack_y = [41.0, 28.0];
 ct_axis_h = 2.5;           // the jack's bore centre above the carrier (half its 5 mm body)
 ct_hole_d = 8.5;           // the plug's moulded body reaches 2.7 mm into the wall (a round hole prints fine this size)
-heat_y = [6.19, 13.81];    // HEAT block's outer pins, carrier y
+heat_c = 10.0;             // HEAT block's centre, carrier y
 
 /* [ESP32-P4-ETH, from Waveshare's drawing] */
 board_l = 78.0;
@@ -173,13 +176,15 @@ module shell() {
         // (the slot runs just past the split: ending exactly at it left a paper-thin skin across its top)
         translate([-1, esp_y0 - 0.5, esp_z - 0.5]) cube([wall + 2, board_w + 1, split - esp_z + 0.51]);
         translate([-1, esp_y0 + rj45_y - 0.4, esp_z]) cube([wall + 2, rj45_w + 0.8, jack_top - esp_z]);
-        // probe port windows: one along the front (P1-P4) and one along the back (P5-P8), open to the split
-        px = [car_x0 + port_x[0] - term_w / 2 - 0.5, car_x0 + port_x[3] + term_w / 2 + 0.5];
-        for (y = [-1, out_w - wall - 1])
-            translate([px[0], y, term_z[0]]) cube([px[1] - px[0], wall + 2, split - term_z[0] + 0.01]);
+        // probe port windows, open to the split: one per port, front (P1-P4) and back (P5-P8), each just wider than
+        // its block. 3.81 mm blocks leave a 2.1 mm post between windows; 5.08 mm ones are wider than the port
+        // spacing, so their windows run together into one.
+        for (x = port_x, y = [-1, out_w - wall - 1])
+            translate([car_x0 + x - term_w / 2 - term_win, y, term_z[0]])
+                cube([term_w + 2 * term_win, wall + 2, split - term_z[0] + 0.01]);
         // right end: the HEAT window, the CT jacks' holes and a tunnel for a USB-C plug (for flashing; it's 26 mm in)
-        translate([out_l - wall - 1, car_y0 + (heat_y[0] + heat_y[1]) / 2 - term_w / 2 - 0.5, term_z[0]])
-            cube([wall + 2, term_w + 1, split - term_z[0] + 0.01]);
+        translate([out_l - wall - 1, car_y0 + heat_c - term_w / 2 - term_win, term_z[0]])
+            cube([wall + 2, term_w + 2 * term_win, split - term_z[0] + 0.01]);
         for (y = ct_jack_y)
             translate([out_l - wall - 1, car_y0 + y, car_z + car_t + ct_axis_h]) rotate([0, 90, 0])
                 cylinder(d = ct_hole_d, h = wall + 2);
@@ -220,7 +225,7 @@ module labels() {
     }
     for (i = [0 : 1])                                           // under each CT jack's hole, on the base
         engrave(["CT1", "CT2"][i], 0, car_y0 + ct_jack_y[i], car_z + car_t + ct_axis_h - ct_hole_d / 2 - 3, "right", 3);
-    engrave("HEAT", 0, car_y0 + (heat_y[0] + heat_y[1]) / 2, split + 3.5, "right", 3.5);
+    engrave("HEAT", 0, car_y0 + heat_c, split + 3.5, "right", 3.5);
     engrave("USB", 0, esp_y0 + board_w / 2, split + 9, "right", 3);
     engrave("BOILER PROBES", out_l / 2 + 6, 0, out_h - 7, "front", 4);
 }
@@ -286,7 +291,7 @@ module boards_ghost() {
         translate([car_x0, car_y0, car_z]) cube([car_l, car_w, car_t]);                                  // carrier
         for (i = [0 : 3], y = [-term_out, car_w - 10.5 + term_out])                                      // probe ports
             translate([car_x0 + port_x[i] - term_w / 2, car_y0 + y, car_z + car_t]) cube([term_w, 10.5, term_h]);
-        translate([car_x0 + car_l - 10.5 + term_out, car_y0 + (heat_y[0] + heat_y[1]) / 2 - term_w / 2, car_z + car_t])
+        translate([car_x0 + car_l - 10.5 + term_out, car_y0 + heat_c - term_w / 2, car_z + car_t])
             cube([10.5, term_w, term_h]);                                                                // HEAT
         for (y = ct_jack_y) translate([car_x0 + car_l - 12.2, car_y0 + y - 6, car_z + car_t]) {               // CT jacks
             cube([12.2, 12, 5]);
