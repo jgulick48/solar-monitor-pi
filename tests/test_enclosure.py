@@ -60,19 +60,26 @@ class EnclosureFitsCarrier(unittest.TestCase):
     def test_jacks_and_heat(self):
         c = self.c                                                 # the DIN layout has its own jacks (DIN_JACKS)
         self.assertEqual(scad("ct_jack_y"), [self.H - y for _r, _l, y, _g in sorted(c["BOX_JACKS"], key=lambda j: j[1])])
-        mid, pitch = self.H - c["BOX_HEAT_Y"], c["TERM_PITCH"]
-        self.assertEqual([round(v, 2) for v in scad("heat_y")], [round(mid - pitch, 2), round(mid + pitch, 2)])
-        self.assertIn('self.terminal("J11", "HEAT", W - TERM_IN, BOX_HEAT_Y + TERM_PITCH, "right"', self.src)
+        self.assertEqual(scad("heat_c"), self.H - c["BOX_HEAT_Y"])
+        self.assertIn('BOX_HEAT_Y + TERM_PITCH,', self.src)          # the block is centred on BOX_HEAT_Y
 
     def test_terminal_blocks_and_jacks(self):
         """The case's block width is the header's, and the jack's collar reaches the wall: it stands
         (collar front - JACK_EDGE) past the board's edge, more than the gap between the board and the wall."""
         c = self.c
-        a0, a1, _c0, c1 = c["TERM_BODY"]
-        self.assertAlmostEqual(scad("term_w"), round(a1 - a0, 1), places=1)
-        self.assertAlmostEqual(a0 + a1, 2 * c["TERM_PITCH"])        # the block is centred on its middle pin
+        with open(os.path.join(ROOT, "enclosure", "boiler-probes-box.scad")) as f:
+            case = f.read()
+        self.assertEqual(scad("term"), c["TERM_PITCH"])             # the default case is for the default board
+        for body, pitch in ((c["TERM_BODY"], c["TERM_PITCH"]), (c["TERM_508_BODY"], c["TERM_508_PITCH"])):
+            a0, a1, _c0, _c1 = body
+            self.assertIn(f"{round(a1 - a0, 1)}", re.search(r"^term_w = (.+?);", case, re.M).group(1))
+            self.assertAlmostEqual(a0 + a1, 2 * pitch)              # the block is centred on its middle pin
         self.assertAlmostEqual(scad("term_out"), 0.6)
         self.assertIn("TERM_IN = TERM_BODY[3] - 0.6", self.src)
+        self.assertIn("TERM_508_IN = TERM_508_BODY[3] - 0.6", self.src)
+        # 3.81 mm blocks get a window each, with a post between them at least 1.6 mm wide (four 0.4 mm lines)
+        ports = sorted(scad("port_x"))
+        self.assertGreaterEqual(min(b - a for a, b in zip(ports, ports[1:])) - 12.9 - 2 * scad("term_win"), 1.6)
         self.assertGreater(6.3 - c["JACK_EDGE"], scad("gap") + 1.0)
         self.assertLess(6.5 - c["JACK_EDGE"], scad("gap") + scad("wall"))       # and not past the outside
         self.assertGreaterEqual(scad("ct_hole_d"), 6.0 + 1.0)

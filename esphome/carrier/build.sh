@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the carrier boards in Docker: placement, Freerouting, ground pours, DRC, fabrication files.
-# Variants: tht, smd (the 100 x 60 mm board for the box) and din-tht, din-smd (the DIN-rail board). Default: all four.
+# Variants: tht, smd (the 100 x 60 mm board for the box) and din-tht, din-smd (the DIN-rail board), each with 3.81 mm
+# port blocks, and the same four with 5.08 mm blocks: tht-508, smd-508, din-tht-508, din-smd-508. Default: all eight.
 # Needs Docker and freerouting.jar (https://github.com/freerouting/freerouting/releases, v2.1.0) in this folder.
 # Output: fab/<variant>/ with the KiCad board, Gerbers + drill (zipped for the PCB maker), DRC report, renders,
 # and for SMD the JLCPCB BOM and placement files.
@@ -8,10 +9,11 @@ set -eu
 cd "$(dirname "$0")"
 KICAD="docker run --rm -u $(id -u):$(id -g) -e HOME=/w -v $PWD:/w -w /w kicad/kicad:9.0"
 JAVA="docker run --rm -u $(id -u):$(id -g) -e HOME=/w -v $PWD:/w -w /w eclipse-temurin:21-jre"
-for v in ${*:-tht smd din-tht din-smd}; do
-  case $v in din-*) lay=din; parts=${v#din-} ;; *) lay=box; parts=$v ;; esac
+for v in ${*:-tht smd din-tht din-smd tht-508 smd-508 din-tht-508 din-smd-508}; do
+  case $v in *-508) term=5.08; base=${v%-508} ;; *) term=3.81; base=$v ;; esac
+  case $base in din-*) lay=din; parts=${base#din-} ;; *) lay=box; parts=$base ;; esac
   o=fab/$v; rm -rf "$o"; mkdir -p "$o"
-  $KICAD python3 build_board.py place "$parts" "$o/carrier-$v-placed.kicad_pcb" "$lay"
+  $KICAD python3 build_board.py place "$parts" "$o/carrier-$v-placed.kicad_pcb" "$lay" "$term"
   b=$o/carrier-$v.kicad_pcb
   # Freerouting's result differs from run to run, and now and then a route doesn't survive the import into KiCad or
   # crosses another net: route again (up to 4 tries) until KiCad's DRC finds nothing unconnected and no shorts,

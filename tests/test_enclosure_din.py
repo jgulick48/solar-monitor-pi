@@ -85,19 +85,20 @@ class DinCaseFitsDinCarrier(unittest.TestCase):
         the pins TERM_IN from the bottom edge, TERM_PITCH apart. The heads also stay off the wall."""
         c = self.c
         gap, wall = scad("gap"), scad("wall")
-        p, row = c["TERM_PITCH"], c["DIN_H"] - c["TERM_IN"]
         self.assertGreaterEqual(scad("anchor_screw_y") - wall, 2.8 + 0.5)
-        pins = [(x + d, row) for _n, s, x, _g in c["DIN_PORTS"] if s == "bottom" for d in (-p, 0, p)]
-        pins += [(c["DIN_HEAT_X"] + d, row) for d in (-p, p)]
-        for d in (-1, 1):
-            sx = scad("latch_x") + d * scad("anchor_screw_dx") - wall - gap         # case x -> board x
-            sy = c["DIN_H"] - (scad("anchor_screw_y") - wall - gap)                 # case y (up) -> board y (down)
-            self.assertGreaterEqual(min(((sx - px) ** 2 + (sy - py) ** 2) ** 0.5 for px, py in pins), 3.3)
+        for p, inset in ((c["TERM_PITCH"], c["TERM_IN"]), (c["TERM_508_PITCH"], c["TERM_508_IN"])):   # both block sizes
+            row = c["DIN_H"] - inset
+            pins = [(x + d, row) for _n, s, x, _g in c["DIN_PORTS"] if s == "bottom" for d in (-p, 0, p)]
+            pins += [(c["DIN_HEAT_X"] + d, row) for d in (-p, p)]
+            for d in (-1, 1):
+                sx = scad("latch_x") + d * scad("anchor_screw_dx") - wall - gap         # case x -> board x
+                sy = c["DIN_H"] - (scad("anchor_screw_y") - wall - gap)                 # case y (up) -> board y (down)
+                self.assertGreaterEqual(min(((sx - px) ** 2 + (sy - py) ** 2) ** 0.5 for px, py in pins), 3.3)
 
     def test_nothing_sits_in_a_notch(self):
         """Ports, jacks, HEAT and mounting holes stay clear of the cut-outs."""
         c = self.c
-        hw = (c["TERM_BODY"][1] - c["TERM_BODY"][0]) / 2
+        hw = (c["TERM_508_BODY"][1] - c["TERM_508_BODY"][0]) / 2      # the wider of the two block sizes
         things = [(x - hw, 0, x + hw, 12.5) for _n, s, x, _g in c["DIN_PORTS"] if s == "top"]
         things += [(x - hw, c["DIN_H"] - 12.5, x + hw, c["DIN_H"]) for _n, s, x, _g in c["DIN_PORTS"] if s == "bottom"]
         things += [(c["DIN_HEAT_X"] - hw, c["DIN_H"] - 12.5, c["DIN_HEAT_X"] + hw, c["DIN_H"])]
