@@ -63,10 +63,6 @@ DIN_NOTCHES = ((26.1, 0.0, 35.1, 8.2), (103.3, 19.5, DIN_W, 28.5), (103.3, 46.0,
 TERM_PITCH = 3.81
 TERM_BODY = (-2.65, 10.27, -1.25, 8.05)
 TERM_IN = TERM_BODY[3] - 0.6
-# The DIN board's bottom row keeps its pins 10 mm in, where the 5.08 mm blocks had them: the case's latch screws
-# come through its back under P6 and P7, and nearer the edge the pins' tails would sit over their heads. These
-# blocks' faces are 1.95 mm inside the edge; the plugs reach them through the case's window.
-DIN_BOTTOM_IN = 10.0
 
 # Clamp jacks: 3.5 mm stereo, the PJ-307 hole pattern (5 pins, 5 pegs), which the CUI SJ1-3523N/3524N/3525N share
 # (the 3523N just has no switch pins). The collar the plug enters is 6 mm across on a 5 mm high body, so it hangs
@@ -329,7 +325,7 @@ class Board:
         for i, (name, side, cx, gpio) in enumerate(DIN_PORTS):
             n = f"{name}_{gpio}"
             if side == "bottom":
-                self.terminal(f"J{3 + i}", name, cx - TERM_PITCH, H - DIN_BOTTOM_IN, "front", {"1": "GND", "2": n, "3": "3V3"})
+                self.terminal(f"J{3 + i}", name, cx - TERM_PITCH, H - TERM_IN, "front", {"1": "GND", "2": n, "3": "3V3"})
                 ry = H - 15.5
             else:
                 self.terminal(f"J{3 + i}", name, cx + TERM_PITCH, TERM_IN, "back", {"1": "GND", "2": n, "3": "3V3"})
@@ -340,12 +336,12 @@ class Board:
                 r = self.resistor(f"R{1 + i}", "4.7k", cx - 1.0, ry, n, "3V3", lcsc="C17673")
                 if side == "top":
                     r.Reference().SetPosition(pt(cx, ry + 1.7))
-            self.text(f"{name}  {gpio}", cx, H - 4.6 if side == "bottom" else 2.6, 1.2)   # inside the block's outline
+            self.text(f"{name}  {gpio}", cx, H - 2.8 if side == "bottom" else 2.6, 1.2)
             self.pin_labels(f"J{3 + i}", ("G", "D", "V"), 0, -3.4 if side == "bottom" else 3.4)
         # heat call (24 VAC, isolated) on the bottom edge: outer pins, PC814 (AC input)
-        self.terminal("J11", "HEAT", DIN_HEAT_X - TERM_PITCH, H - DIN_BOTTOM_IN, "front", {"1": "HC_A", "3": "HC_B"})
+        self.terminal("J11", "HEAT", DIN_HEAT_X - TERM_PITCH, H - TERM_IN, "front", {"1": "HC_A", "3": "HC_B"})
         self.pin_labels("J11", ("AC", "", "AC"), 0, -3.4, size=0.8)
-        self.text("HEAT", DIN_HEAT_X, H - 4.6, 1.2)
+        self.text("HEAT", DIN_HEAT_X, H - 2.8, 1.2)
         # pump current clamps: two 3.5 mm jacks on the top edge, beside each other, their collars past the edge.
         # They are 5 mm high: CT2 and the socket ends sit under the ESP board's USB end, 11 mm up.
         for ref, label, x, gpio in DIN_JACKS:
@@ -399,7 +395,7 @@ class Board:
             self.repin(row, k, f"{name}_{gpio}")
         for i, (x, y) in enumerate(DIN_HOLES):
             self.add("MountingHole", "MountingHole_3.2mm_M3", f"H{i + 1}", "M3", x, y).Reference().SetVisible(False)
-        self.text("Boiler probe carrier, DIN rail  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v2", 62.0, 33.0,
+        self.text("Boiler probe carrier, DIN rail  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v3", 62.0, 33.0,
                   1.2, layer=pcbnew.B_SilkS, bold=True)
         self.text("USB", DIN_ESP_X0 + ESP_W / 2, 34.0, 0.9)
         self.text("RJ45", DIN_ESP_X0 + ESP_W / 2, 68.5, 0.9)

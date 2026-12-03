@@ -119,7 +119,7 @@ spring_gap = 1.2;          // between beams
 spring_preload = 1.5;      // how far the spring is squeezed when the anchor is screwed down
 anchor_h = 6.0;            // the anchor block: screwed through the guide's plate to the case, it does not move
 anchor_w = 16.0;
-anchor_screw_y = 7.7;      // case y: 5 mm clear of the port pins inside
+anchor_screw_y = 6.8;      // case y: the screws' heads inside sit beside P6's and P7's pin tails (3.3 mm centre to centre), not under them
 anchor_screw_dx = 4.5;     // its two screws, either side of the centre line
 
 $fn = 48;

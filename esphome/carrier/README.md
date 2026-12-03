@@ -49,7 +49,8 @@ Nine sets are needed. The footprint is KiCad's Phoenix MC 1,5/3-G-3,81 (1.2 mm h
 fit before ordering.
 
 The earlier boards (box v2, DIN v1; the version is printed on the back) used 5.08 mm blocks on the same 16 mm port
-spacing, and two plugs did not fit side by side. These are box v3 and DIN v2.
+spacing, and two plugs did not fit side by side. These are box v3 and DIN v3 (DIN v2 had its bottom row 2 mm
+inside the edge).
 A 3.81 mm block is 12.9 mm wide, which leaves about 3 mm between neighbours. The ports have not moved.
 
 **The clamp jacks** use the PJ-307 hole pattern: five pins and five plastic pegs. The CUI SJ1-3523N, SJ1-3524N and
@@ -125,9 +126,9 @@ What differs from the box board:
   wall. To flash over USB, hold BOOT while plugging the network (PoE) cable in, or take the cover off.
 - **The clamp jacks sit under the ESP board's USB end** (they are 5 mm high, the ESP board is 11 mm up).
 - **HEAT** is an ordinary bottom-edge port (24 VAC on its outer two pins, as before).
-- **The bottom row's blocks sit 2 mm inside the edge** (their pins stay 10 mm in), because the case's latch screws
-  come through its back under P6 and P7. The plugs reach them through the case's window. The top row's faces are
-  0.6 mm past the edge, as on the box board.
+- **Two of the case's latch screws are under P6 and P7.** Their heads sit on the case's back, beside those ports'
+  pin tails (3.3 mm centre to centre). Use pan-head M3 × 6 screws there, and trim P6's and P7's pin tails if a
+  head touches one. Every block's face is 0.6 mm past the board's edge, as on the box board.
 
 Not built or tested. The routed boards' DRC is clean, or lists only ground pads that join the pour through fewer
 thermal spokes than KiCad likes; nothing is unconnected.

@@ -80,17 +80,19 @@ class DinCaseFitsDinCarrier(unittest.TestCase):
             self.assertTrue(px0 + 2 <= sx <= px1 - 2 and py0 + 2 <= sy <= py1 - 2, (sx, sy))
 
     def test_latch_screws_clear_the_port_pins(self):
-        """The latch's anchor screws come through the floor under the bottom ports: their heads stay 5 mm (centre
-        to centre) from the ports' pins, which build_din() puts DIN_BOTTOM_IN from the bottom edge, TERM_PITCH apart."""
+        """The latch's anchor screws come through the floor under the bottom ports. Their heads (M3 pan, 2.8 mm
+        radius) stay beside the ports' pin tails (0.5 mm), not under them: 3.3 mm centre to centre. build_din() puts
+        the pins TERM_IN from the bottom edge, TERM_PITCH apart. The heads also stay off the wall."""
         c = self.c
         gap, wall = scad("gap"), scad("wall")
-        p, row = c["TERM_PITCH"], c["DIN_H"] - c["DIN_BOTTOM_IN"]
+        p, row = c["TERM_PITCH"], c["DIN_H"] - c["TERM_IN"]
+        self.assertGreaterEqual(scad("anchor_screw_y") - wall, 2.8 + 0.5)
         pins = [(x + d, row) for _n, s, x, _g in c["DIN_PORTS"] if s == "bottom" for d in (-p, 0, p)]
         pins += [(c["DIN_HEAT_X"] + d, row) for d in (-p, p)]
         for d in (-1, 1):
             sx = scad("latch_x") + d * scad("anchor_screw_dx") - wall - gap         # case x -> board x
             sy = c["DIN_H"] - (scad("anchor_screw_y") - wall - gap)                 # case y (up) -> board y (down)
-            self.assertGreaterEqual(min(((sx - px) ** 2 + (sy - py) ** 2) ** 0.5 for px, py in pins), 5.0)
+            self.assertGreaterEqual(min(((sx - px) ** 2 + (sy - py) ** 2) ** 0.5 for px, py in pins), 3.3)
 
     def test_nothing_sits_in_a_notch(self):
         """Ports, jacks, HEAT and mounting holes stay clear of the cut-outs."""
