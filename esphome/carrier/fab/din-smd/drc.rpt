@@ -1,12 +1,16 @@
 ** Drc report for carrier-din-smd.kicad_pcb **
-** Created on 2026-12-03T00:55:14+0000 **
+** Created on 2026-12-03T01:07:07+0000 **
 ** Report includes: Errors, Warnings, Exclusions **
 
-** Found 1 DRC violations **
-[starved_thermal]: Thermal relief connection to zone incomplete (layer F.Cu; zone min spoke count 2; actual 1)
+** Found 2 DRC violations **
+[starved_thermal]: Thermal relief connection to zone incomplete (layer F.Cu; 1 spokes connected to isolated island)
     Local override; error
     @(0.5000 mm, 0.5000 mm): Zone [GND] on F.Cu, priority 0
-    @(26.3900 mm, 47.0500 mm): PTH pad 8 [GND] of J1
+    @(66.0000 mm, 44.5000 mm): PTH pad 2 [GND] of J15
+[starved_thermal]: Thermal relief connection to zone incomplete (layer B.Cu; 4 spokes connected to isolated island)
+    Local override; error
+    @(0.5000 mm, 0.5000 mm): Zone [GND] on B.Cu, priority 0
+    @(26.3900 mm, 34.3500 mm): PTH pad 13 [GND] of J1
 
 ** Found 0 unconnected pads **
 
