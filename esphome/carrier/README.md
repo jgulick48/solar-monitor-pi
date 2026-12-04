@@ -1,7 +1,9 @@
 # Carrier board for the boiler probes
 
 A 100 × 60 mm two-layer PCB that the Waveshare ESP32-P4-ETH (with its PoE module) plugs into. It gives the board
-eight probe ports and the boiler module's other inputs, and fits the enclosure in `../enclosure/`.
+eight probe ports and the boiler module's other inputs, and fits the enclosure in `../enclosure/`. A longer version
+of each board (the `-ain` boards, 118 × 60 mm) also has two analog inputs for 4-20 mA or voltage sensors; see
+[Analog option](#analog-option--ain-boards).
 
 | THT (hand-soldered) | SMD (factory-assembled resistors and capacitors) |
 | --- | --- |
@@ -20,11 +22,19 @@ eight probe ports and the boiler module's other inputs, and fits the enclosure i
 | SPARE (J15) | front left | 3V3, GND, GPIO48, GPIO19, GPIO18, GPIO15 |
 | 4 × M3 holes | corners | The enclosure's standoffs |
 
+The `-ain` boards add these (see [Analog option](#analog-option--ain-boards)):
+
+| Part | Where | Connects to |
+| --- | --- | --- |
+| 2 analog ports A1, A2 (J17, J18) | Right end: A1 front and A2 back (box); A1 top and A2 bottom (DIN) | The probe ports' 3-pin block: G (GND), IN (the signal, AIN1 / AIN2) and 24 (the 24 V supply for the sensor). Then 4.7 kΩ (R15, R16) and 100 nF to the ADS1115's A0 (A1) or A1 (A2). A 3-pin range jumper (J20, J21) with a cap sets the range: a 150 Ω shunt (R13, R14) from IN to GND, a 2.2 kΩ divider resistor (R17, R18) to GND, or neither (see below) |
+| ADS1115 socket (J19) | Near the analog ports | A 1×10 female socket for the purple ADS1115 module: 3V3, GND, SCL (GPIO8), SDA (GPIO7) on its first four pins, ADDR to GND (address 0x48), A0 and A1 to the two inputs. It shares the OLED's I²C bus |
+| 24 V supply (U2) | Near J19 | A 5 V to 24 V isolated DC-DC module (B0524S-2WR3), from the ESP board's header pin 40 (its 5 V: the PoE module's output, or USB's). It feeds the "24" pins |
+
 ## Circuit
 
 ![Circuit diagram of the carrier board](schematic.svg)
 
-The same circuit is on all four boards. There is no KiCad schematic: `build_board.py` builds each board from a list
+The same circuit is on all four standard boards, and on the `-ain` boards with the analog option added (the dashed part at the bottom of the picture). There is no KiCad schematic: `build_board.py` builds each board from a list
 of parts and nets, and `schematic.py` draws this picture of them (`python3 schematic.py` after a change;
 `tests/test_carrier.py` checks the two agree).
 
@@ -44,7 +54,7 @@ RESET and BOOT on the ESP board stay reachable through the enclosure's side hole
 them (x = 16.1 mm).
 
 The probe ports and the HEAT input use 3-pin **pluggable** terminal blocks (right-angle header on the board, screw
-plug on the cable). Nine sets are needed. Every board comes in two versions, for two block sizes on the same 16 mm
+plug on the cable). Nine sets are needed (eleven on the `-ain` boards). Every board (the `-ain` ones too, `tht-ain-508` and so on) comes in two versions, for two block sizes on the same 16 mm
 port spacing; the size is printed on the back with the version (box v3, DIN v3):
 
 | Blocks | Boards (`fab/`) | Header to buy | Footprint |
@@ -135,12 +145,97 @@ What differs from the box board:
 Not built or tested. The routed boards' DRC is clean, or lists only ground pads that join the pour through fewer
 thermal spokes than KiCad likes; nothing is unconnected.
 
+## Analog option (`-ain` boards)
+
+Two analog inputs for sensors that give a current or a voltage: a tank's level, a pressure. The usual one is a
+**4-20 mA** sensor on a 2-wire loop, which the board powers with 24 V. An ADS1115 module (a 16-bit converter, bought
+ready-made on a small board) reads them over the same I²C bus as the OLED; the firmware has the readings commented
+out until a board has the option (`../boiler-probes.yaml`).
+
+| Variant | Folders under `fab/` | Size |
+| --- | --- | --- |
+| Box, through-hole | `tht-ain`, `tht-ain-508` | 118 × 60 mm (the standard box board: 100 × 60) |
+| Box, SMD | `smd-ain`, `smd-ain-508` | 118 × 60 mm |
+| DIN rail, through-hole | `din-tht-ain`, `din-tht-ain-508` | 127.5 × 88 mm (the standard DIN board: 111.5 × 88) |
+| DIN rail, SMD | `din-smd-ain`, `din-smd-ain-508` | 127.5 × 88 mm |
+
+Each folder has the same files as the standard ones (`carrier-<variant>.kicad_pcb`, `carrier-<variant>-gerbers.zip`,
+`drc.rpt`, the renders, and for SMD the JLCPCB BOM and placement files). The `-ain` boards are longer at the right end
+only: the jacks, HEAT and the right-hand mounting holes move out with it, and everything else stays where it was. The
+cases have their own `-ain` parts in `../enclosure/` (`base-ain.stl`, `cover-ain.stl`, the `din-` ones; see its
+README): the standard case does not fit.
+
+On the SMD boards R15 to R18 and C4 to C7 are 0805 and assembled by the factory; the shunts R13 and R14, the jumpers
+J20 and J21, U2 and J19 are through-hole on every variant, to be soldered by hand.
+
+**Range jumper.** Each input has a 1×3 pin header with a jumper cap (J20 for A1, J21 for A2). Pin 1 is marked "mA",
+pin 2 (the middle one) is GND, pin 3 is marked "10V".
+
+| Cap on | Circuit | For | The ADS1115 reads |
+| --- | --- | --- | --- |
+| pins 1-2 ("mA") | R13 / R14 (150 Ω, 0.1 %) from IN to GND | 2-wire 4-20 mA sensor | 0.6 to 3.0 V for 4 to 20 mA |
+| pins 2-3 ("10V") | R17 / R18 (2.2 kΩ) to GND, a divider with R15 / R16 (4.7 kΩ) | 0-10 V sensor | 0 to 3.19 V for 0 to 10 V (2.2 / 6.9) |
+| no cap | IN goes straight in through R15 / R16 | 0-3.3 V sensor | the sensor's volts |
+
+The 10V setting loads the sensor with 6.9 kΩ (1.45 mA at 10 V): check that the sensor's minimum load resistance is
+6.9 kΩ or lower. In the no-cap setting the signal must stay within 0 to 3.3 V: more than about 3.6 V on IN damages the
+converter. Set the cap before connecting the sensor.
+
+On the DIN boards the two jumpers stand to the left of the ADS1115 module, in the open, and can be moved with the module
+in place. On the box boards they are under the module (the header with its cap is about 8.5 mm tall, under the module's
+11 mm), so pull the module out of J19 to move them. On the through-hole boards R13 to R18 are fitted with their legs bent
+7.62 mm apart (not the 10.16 mm of the other resistors), because the room under the module is short. On the box boards
+P8's pull-up R8 sits under the ESP board, to make room (no electrical change).
+
+**Wiring a sensor.** The three pins of A1 and A2 are G (GND), IN and 24.
+
+- **2-wire 4-20 mA sensor** (jumper on "mA"): the sensor's + goes to **24**, its - to **IN**, nothing on G. The loop
+  current runs through the 150 Ω shunt, so 4 to 20 mA reads 0.6 to 3.0 V, inside the ADS1115's range on its 3.3 V supply.
+- **3-wire 0-10 V sensor** (jumper on "10V"): its supply to **24** if it runs on 24 V (or use its own), its signal to
+  **IN**, its common to **G**. The sensor's minimum load resistance must be 6.9 kΩ or lower.
+- **3-wire 0-3.3 V sensor** (no cap): the same wiring; the signal must stay within 0 to 3.3 V.
+- R15 and R16 (4.7 kΩ) are there for the wrong wire: with 24 V put on IN and no cap on, they hold the current into the
+  ADS1115's input protection diodes to about 4.4 mA (about 2.7 mA with the cap on 10V), and the chip allows 10 mA. C4 and
+  C5 (100 nF) filter the reading.
+
+**The 24 V supply.** U2 makes 24 V from the ESP board's 5 V (header pin 40: the PoE module's output, or USB's, which
+is unused on the standard boards). It gives **83 mA in all** (2 W) for both loops together, and survives a short
+circuit; a 4-20 mA loop uses 20 mA at most. It is an isolated module, but its 0V pin is tied to GND here, because the
+shunt and the divider measure against the board's ground, so the supply is not isolated in use. C6 (10 µF, input) and C7 (1 µF,
+output) are the values its datasheet asks for.
+
+**The ADS1115 module** is the common purple one, 27 × 17 mm, pin order VDD GND SCL SDA ADDR ALRT A0 A1 A2 A3, with its
+straight pin header soldered on the **underside** so it plugs into J19. It lies flat 11 mm above the carrier, over the
+input parts. The module has its own 10 kΩ I²C pull-ups, and ADDR is tied to GND on the carrier (address 0x48). Check
+a module's pin order against the table before plugging it in: some boards differ.
+
+**USB on the box board.** The module sits in the way of a USB-C plug, and the ESP board's USB jack is 18 mm further
+inside the case than on the standard box. Flash with the cover off and the module pulled out of J19 (or flash over
+the network, once the first install is done).
+
+Extra through-hole parts for the `-ain` boards (on top of the list above; the shunts, the jumpers, U2 and J19 are
+through-hole on the SMD boards too):
+
+| Ref | Qty | Part | Notes |
+| --- | --- | --- | --- |
+| J17, J18 | 2 | 3-pin pluggable terminal block, as the probe ports | Analog ports A1, A2 |
+| J19 | 1 | 1×10 female pin header (socket), 2.54 mm | The ADS1115 module's socket |
+| U2 | 1 | Mornsun B0524S-2WR3, or an equivalent 5 V to 24 V, 2 W SIP module with the same pinout | Pins 1 Vin, 2 GND, 4 0V, 6 +Vo on the 2.54 mm grid. **Check the pinout against the footprint** (pins 1, 2, 4, 6; the board marks 5V and 24V) before soldering: other makers' modules differ |
+| J20, J21 | 2 | 1×3 male pin header, 2.54 mm, with a 2.54 mm jumper cap each | Range jumpers (two caps in all) |
+| R13, R14 | 2 | 150 Ω, 0.1 %, ¼ W, axial | Shunts, always fitted; holes 7.62 mm apart (bend the legs to 7.62 mm) |
+| R15, R16 | 2 | 4.7 kΩ, ¼ W, axial (0805 on the SMD boards) | Series resistors to the ADS1115; on the through-hole boards bend the legs to 7.62 mm |
+| R17, R18 | 2 | 2.2 kΩ, ¼ W, axial (0805, LCSC C17520, on the SMD boards) | Dividers for the 10V setting; on the through-hole boards bend the legs to 7.62 mm |
+| C4, C5 | 2 | 100 nF ceramic, 5 mm lead spacing (0805 on the SMD boards) | Input filters |
+| C6 | 1 | 10 µF ceramic, 5 mm lead spacing (0805 on the SMD boards), ≥ 10 V | U2's input |
+| C7 | 1 | 1 µF ceramic, 5 mm lead spacing (0805 on the SMD boards), 50 V | U2's output |
+| (module) | 1 | ADS1115 module, purple, 27 × 17 mm | With its straight pin header on the underside |
+
 ## Files
 
 | File | What |
 | --- | --- |
 | `build_board.py` | Builds the board in KiCad 9's Python: parts, placement, nets, labels; then imports the routes and adds the ground pours |
-| `build.sh` | The whole build in Docker: place, route with [Freerouting](https://github.com/freerouting/freerouting) 2.1.0, ground pours, DRC, Gerbers, drill files, renders, and for SMD the JLCPCB files. Variants: `tht`, `smd`, `din-tht`, `din-smd` with 3.81 mm blocks, and the same four with `-508` for 5.08 mm blocks (all eight by default) |
+| `build.sh` | The whole build in Docker: place, route with [Freerouting](https://github.com/freerouting/freerouting) 2.1.0, ground pours, DRC, Gerbers, drill files, renders, and for SMD the JLCPCB files. Variants: `tht`, `smd`, `din-tht`, `din-smd` with 3.81 mm blocks, and the same four with `-508` for 5.08 mm blocks, and each of the eight with `-ain` after the parts (`tht-ain`, `din-smd-ain-508`) for the analog option (all sixteen by default) |
 | `schematic.py`, `schematic.svg` | The circuit diagram above and the script that draws it (plain Python, no KiCad needed) |
 | `jlc_files.py` | JLCPCB's BOM and placement (CPL) files for the SMD version |
 | `fab/<variant>/carrier-*.kicad_pcb` | The routed board, to open in KiCad |
@@ -165,4 +260,4 @@ thermal spokes than KiCad likes; nothing is unconnected.
 ## Building
 
 On a machine with Docker, put `freerouting.jar` (v2.1.0 from the Freerouting releases page) in this folder and run
-`./build.sh` (or name the variants: `./build.sh tht`, `./build.sh din-tht din-smd-508`). It builds all eight by default. Freerouting's routes differ a little from run to run.
+`./build.sh` (or name the variants: `./build.sh tht`, `./build.sh din-tht din-smd-508`). It builds all sixteen by default. Freerouting's routes differ a little from run to run.

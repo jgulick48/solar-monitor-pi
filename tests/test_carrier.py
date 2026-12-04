@@ -1,4 +1,5 @@
 """The carrier board's circuit diagram (esphome/carrier/schematic.svg) against the board's own build script."""
+import ast
 import importlib.util
 import os
 import re
@@ -61,6 +62,86 @@ class Schematic(unittest.TestCase):
         for value in ("R9  10 kΩ", "R10  47 kΩ", "C1  1 µF", "R1  4.7 kΩ", "R11  10 kΩ", "R12  10 kΩ", "C2  10 µF",
                       "C3  100 nF", "PC814", "GPIO46", "GPIO16", "GPIO17", "GPIO8  SCL", "GPIO7  SDA", "GPIO47"):
             self.assertIn(value, svg)
+
+
+class AnalogOption(unittest.TestCase):
+    """The analog option (the -ain boards): the drawing against build_board.py's ANALOG parts."""
+
+    def setUp(self):
+        self.board = read("build_board.py")
+        self.mod = schematic()
+        self.svg = read("schematic.svg")
+        self.texts = " | ".join(e.text for e in ET.fromstring(self.svg).iter("{http://www.w3.org/2000/svg}text"))
+
+    def constant(self, name):
+        return ast.literal_eval(re.search(rf"^{name} = (.+?)(?:\s+#.*)?$", self.board, re.M).group(1))
+
+    def test_every_part_is_named(self):
+        for ref in ["J17", "J18", "J19", "U2"] + ["J20", "J21"] + [f"R{i}" for i in range(13, 19)] + [f"C{i}" for i in range(4, 8)]:
+            self.assertRegex(self.texts, rf"\b{ref}\b", ref)
+        self.assertIn("only on the -ain boards", self.texts)
+
+    def test_socket_and_module_agree(self):
+        """J19's nets in order, and U2's pin numbers and nets."""
+        self.assertEqual(tuple(self.mod.ADS_PINS), self.constant("ADS_PINS"))
+        self.assertEqual(tuple(self.mod.SIP_PINS), self.constant("SIP_PINS"))
+        self.assertEqual(self.constant("SIP_PINS"), (("1", 0.0, "5V"), ("2", 2.54, "GND"), ("4", 7.62, "GND"), ("6", 12.7, "24V")))
+        self.assertEqual(self.constant("ADS_LABELS"), ("V", "G", "SCL", "SDA", "AD", "AL", "A0", "A1", "A2", "A3"))
+        for net in self.mod.ADS_PINS:
+            self.assertIn(self.mod.ADS_SHOWN[net], self.texts)
+        for name in self.mod.ADS_NAMES:
+            self.assertIn(name, self.texts)
+        self.assertEqual(self.mod.ADS_NAMES, ("VDD", "GND", "SCL", "SDA", "ADDR", "ALRT", "A0", "A1", "A2", "A3"))
+        for num, _dx, _net in self.mod.SIP_PINS:
+            self.assertIn(self.mod.SIP_NAMES[num], self.texts)
+
+    def test_ports_and_values_agree(self):
+        board = self.board
+        self.assertEqual(self.constant("AIN_PORTS")[0][3], "AIN1")
+        self.assertEqual([p[3] for p in self.constant("AIN_PORTS")], ["AIN1", "AIN2"])
+        self.assertEqual([p[7] for p in self.mod.AIN_PORTS], ["AIN1", "AIN2"])
+        # J17 and J18: G, IN, 24
+        self.assertEqual(board.count('{"1": "GND", "2": net, "3": "24V"}'), 1)
+        self.assertEqual(board.count('f"J{17 + i}"'), 2)
+        self.assertEqual(board.count('f"ADC{i}"'), 1)
+        # the shunt: 150 ohm 0.1 %, through-hole on every board, from IN to the jumper's "mA" net (not to ground)
+        self.assertEqual(board.count('"150R 0.1%"'), 1)
+        self.assertEqual(board.count('self.shunt(f"R{13 + i}", *parts[f"R{13 + i}"], net, ma)'), 1)
+        # the divider's 2.2k, from the ADC node to the jumper's "10V" net
+        self.assertEqual(board.count('self.analog_resistor(f"R{17 + i}", "2.2k", *parts[f"R{17 + i}"], adc, v10, "C17520")'), 1)
+        self.assertEqual(board.count('adc, ma, v10 = f"ADC{i}", f"{name}_MA", f"{name}_10V"'), 1)
+        # the jumper: pin 1 "mA", pin 2 (middle) ground, pin 3 "10V"
+        self.assertEqual(board.count('{"1": ma, "2": "GND", "3": v10}'), 1)
+        self.assertEqual(board.count('f"J{20 + i}"'), 2)
+        self.assertIn('{"1": "mA", "3": "10V"}', board)
+        self.assertIn("PinHeader_1x03_P2.54mm_Vertical", board)
+        self.assertEqual(board.count('self.analog_resistor(f"R{15 + i}", "4.7k", *parts[f"R{15 + i}"], net, adc, "C17673")'), 1)
+        self.assertEqual(board.count('self.capacitor(f"C{4 + i}", "100nF", *parts[f"C{4 + i}"], adc, "GND",'), 1)
+        self.assertEqual(board.count('(("C6", "10uF", "5V", "C15850"), ("C7", "1uF", "24V", "C28323"))'), 1)   # U2's capacitors
+        self.assertEqual(board.count('self.capacitor(ref, value, cx, cy, net, "GND",'), 1)
+        for value in ("R13  150 Ω 0.1 %", "R15  4.7 kΩ", "2.2 kΩ", "1  mA", "3  10V", "C4  100 nF", "C6  10 µF", "C7  1 µF", "U2  B0524S-2WR3", "0x48", "83 mA"):
+            self.assertIn(value, self.texts)
+        for i, (shunt, series, div, cap, jmp, pin) in enumerate((("R13", "R15", "R17", "C4", "J20", "A0"),
+                                                                  ("R14", "R16", "R18", "C5", "J21", "A1"))):
+            name, block, s, r, v, c, j, _net, _adc, p = self.mod.AIN_PORTS[i]
+            self.assertEqual((s, r, v, c, j, p), (shunt, series, div, cap, jmp, pin))
+            self.assertIn(f"{name:<6}{block:<7}{s:<7}{r:<8}{v:<9}{c:<6}{j:<8}{p}", self.svg)
+        # the three ranges, as the drawing states them
+        for text in ("Cap on 1-2 (mA)", "0.6 to 3.0 V", "Cap on 2-3 (10V)", "0-10 V", "0-3.19 V", "6.9 kΩ load",
+                     "No cap: 0-3.3 V straight in"):
+            self.assertIn(text, self.texts)
+        self.assertNotIn("Fit R13", self.texts)
+        self.assertEqual(self.constant("ADS_PINS")[6:8], ("ADC0", "ADC1"))
+
+    def test_five_volts_comes_from_header_pin_40(self):
+        """The 5 V pin is an empty slot of RESET_ROW, position 19 of J1's row (header pin 21 + 19 = 40)."""
+        row = ast.literal_eval(re.search(r"^RESET_ROW = (\[.*?\])", self.board, re.S | re.M).group(1))
+        pin = self.constant("AIN_5V_PIN")
+        self.assertEqual(pin, 19)
+        self.assertEqual(row[pin], "")
+        self.assertEqual(21 + pin, 40)
+        self.assertEqual(self.board.count('self.repin("J1", AIN_5V_PIN, "5V")'), 1)
+        self.assertIn("header pin 40", self.texts)
 
 
 if __name__ == "__main__":

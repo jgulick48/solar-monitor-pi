@@ -16,6 +16,13 @@
 
 PART = "base";             // "base", "cover", "cover-text" (lettering for a second colour), "hook", "latch", "latch-guide", "both"
 
+ain = false;               // the analog option: for the carrier built with ANALOG on (din-ain), which is 16 mm longer at its
+                           // right end and has two more ports. The case grows by the same 16 mm. Parts for it are named
+                           // din-*-ain.stl; the hooks, latch and guide are the same for both.
+ain_dx = 16.0;             // DIN_AIN_DX
+ain_top_x = 107.0;         // A1's centre (board x) on the top edge, after P4; DIN_AIN_PORTS
+ain_bottom_x = 119.0;      // A2's centre on the bottom edge, after HEAT
+
 /* [DIN carrier PCB, from ../carrier/build_board.py] */
 car_l = 111.5;             // DIN_W, along the rail
 car_w = 88.0;              // DIN_H, top to bottom
@@ -128,10 +135,22 @@ anchor_screw_dx = 4.5;     // its two screws, either side of the centre line
 $fn = 48;
 
 // ----------------------------------------------------------------- derived sizes
+// The analog board moves everything right of x = 100 out by ain_dx (its rule: mounting holes and notches there, and
+// so the standoffs and pillars that go with them) and adds one port on each long edge. Without ain every value below
+// is the one above.
+shift = ain ? ain_dx : 0;
+function mv(x) = x > 100 ? x + shift : x;
+car_len = car_l + shift;
+use_holes = [for (h = car_holes) [mv(h[0]), h[1]]];
+use_pillars = [for (p = pillars) [mv(p[0]), p[1], mv(p[2]), p[3]]];
+use_screws = [for (c = pillar_screw) [mv(c[0]), c[1]]];
+use_cover_x1 = [for (x = pillar_cover_x1) mv(x)];
+top_x = ain ? concat(port_top_x, [ain_top_x]) : port_top_x;
+bottom_x = ain ? concat(port_bottom_x, [heat_x, ain_bottom_x]) : concat(port_bottom_x, [heat_x]);
 car_x0 = wall + gap;
 car_y0 = wall + gap;       // puts the RJ45 jack's front flush with the outside of the bottom wall
 car_z = floor_t + car_under;
-out_l = car_x0 + car_l + gap + wall;
+out_l = car_x0 + car_len + gap + wall;
 out_w = car_y0 + car_w + gap + wall;
 in_l = out_l - 2 * wall;
 in_w = out_w - 2 * wall;
@@ -182,7 +201,7 @@ module rbox(l, w, h, r) {
 // rounded (the notch's inside corners come out of the PCB maker's router with a radius)
 module pillar_block(p, x1, z0, z1) {
     px0 = p[0] <= 0 ? -gap - 0.8 : p[0];
-    px1 = x1 >= car_l ? car_l + gap + 0.8 : x1;
+    px1 = x1 >= car_len ? car_len + gap + 0.8 : x1;
     py0 = p[1] <= 0 ? -gap - 0.8 : p[1];
     py1 = p[3] >= car_w ? car_w + gap + 0.8 : p[3];
     translate([bx(px0), by(py1), z0]) rbox(px1 - px0, py1 - py0, z1 - z0, 1.5);
@@ -199,14 +218,14 @@ module shell() {
                 rbox(out_l, out_w, out_h, corner_r);
                 translate([wall, wall, floor_t]) rbox(in_l, in_w, in_h, max(corner_r - wall, 0.5));
             }
-            for (h = car_holes) translate([bx(h[0]), by(h[1]), floor_t - 0.01]) difference() {
+            for (h = use_holes) translate([bx(h[0]), by(h[1]), floor_t - 0.01]) difference() {
                 cylinder(d = 6.5, h = car_under + 0.01);
                 cylinder(d = 2.6, h = car_under + 1);
             }
             // pillars: narrower behind the split where the ESP board passes, full size in front of it
-            for (i = [0 : len(pillars) - 1]) {
-                pillar_block(pillars[i], pillars[i][2], floor_t - 0.01, split);
-                pillar_block(pillars[i], pillar_cover_x1[i], split, out_h - top_t + 0.01);
+            for (i = [0 : len(use_pillars) - 1]) {
+                pillar_block(use_pillars[i], use_pillars[i][2], floor_t - 0.01, split);
+                pillar_block(use_pillars[i], use_cover_x1[i], split, out_h - top_t + 0.01);
             }
             if (oled)
                 for (dx = [-oled_holes[0] / 2, oled_holes[0] / 2], dy = [-oled_holes[1] / 2, oled_holes[1] / 2])
@@ -216,7 +235,7 @@ module shell() {
                     }
         }
         // cover screws: pilot in the base pillar, clearance and a bore for the head in the cover's
-        for (c = pillar_screw) translate([bx(c[0]), by(c[1]), 0]) {
+        for (c = use_screws) translate([bx(c[0]), by(c[1]), 0]) {
             translate([0, 0, split - 12]) cylinder(d = screw_pilot, h = 12.01);
             translate([0, 0, split - 0.01]) cylinder(d = screw_clear, h = screw_seat + 0.02);
             translate([0, 0, split + screw_seat]) cylinder(d = screw_head_d, h = out_h);
@@ -226,12 +245,12 @@ module shell() {
         // bottom wall. Network jack: behind the split a slot as wide as the ESP board, in front a U around the jack
         translate([esp_x0 - 0.5, -1, esp_z - 0.5]) cube([board_w + 1, wall + 2, split - esp_z + 0.51]);
         translate([esp_x0 + board_w - rj45_y - rj45_w - 0.4, -1, esp_z]) cube([rj45_w + 0.8, wall + 2, jack_top - esp_z]);
-        // P5-P8 and HEAT: a window each, open to the split, just wider than the block (3.81 mm blocks leave a
-        // 2.1 mm post between windows; 5.08 mm ones run together into one window)
-        for (x = concat(port_bottom_x, [heat_x])) translate([bx(x) - term_w / 2 - term_win, -1, term_z[0]])
+        // P5-P8 and HEAT (and A2): a window each, open to the split, just wider than the block (3.81 mm blocks leave
+        // a 2.1 mm post between windows; 5.08 mm ones run together into one window)
+        for (x = bottom_x) translate([bx(x) - term_w / 2 - term_win, -1, term_z[0]])
             cube([term_w + 2 * term_win, wall + 2, split - term_z[0] + 0.01]);
-        // top wall: P1-P4, the clamp jacks' holes and a tunnel for a USB-C plug
-        for (x = port_top_x) translate([bx(x) - term_w / 2 - term_win, out_w - wall - 1, term_z[0]])
+        // top wall: P1-P4 (and A1), the clamp jacks' holes and a tunnel for a USB-C plug
+        for (x = top_x) translate([bx(x) - term_w / 2 - term_win, out_w - wall - 1, term_z[0]])
             cube([term_w + 2 * term_win, wall + 2, split - term_z[0] + 0.01]);
         for (x = ct_jack_x)
             translate([bx(x), out_w - wall - 1, car_z + car_t + ct_axis_h]) rotate([-90, 0, 0]) cylinder(d = ct_hole_d, h = wall + 2);
@@ -267,6 +286,10 @@ module labels() {
         front_text(str("P", i + 5), bx(port_bottom_x[i]), 5.5);
     }
     front_text("HEAT", bx(heat_x), 5.5, 3);
+    if (ain) {
+        front_text("A1", bx(ain_top_x), out_w - 5.5);
+        front_text("A2", bx(ain_bottom_x), 5.5);
+    }
     front_text("CT1", bx(ct_jack_x[0]), out_w - 5, 2.6);
     front_text("CT2", bx(ct_jack_x[1]), out_w - 5, 2.6);
     front_text("USB", esp_x0 + board_w / 2, out_w - 10.5, 2.6);
@@ -385,10 +408,15 @@ module guide_print() { translate([0, guide_y1 + guide_y0, 0]) rotate([180, 0, 0]
 // ----------------------------------------------------------------- preview only
 module boards_ghost() {
     %union() {
-        translate([car_x0, car_y0, car_z]) cube([car_l, car_w, car_t]);                                  // carrier
-        for (x = port_top_x) translate([bx(x) - term_w / 2, by(10.5) + 0.6, car_z + car_t]) cube([term_w, 10.5, term_h]);
-        for (x = concat(port_bottom_x, [heat_x])) translate([bx(x) - term_w / 2, by(car_w) - 0.6, car_z + car_t]) cube([term_w, 10.5, term_h]);
+        translate([car_x0, car_y0, car_z]) cube([car_len, car_w, car_t]);                                // carrier
+        for (x = top_x) translate([bx(x) - term_w / 2, by(10.5) + 0.6, car_z + car_t]) cube([term_w, 10.5, term_h]);
+        for (x = bottom_x) translate([bx(x) - term_w / 2, by(car_w) - 0.6, car_z + car_t]) cube([term_w, 10.5, term_h]);
         for (x = ct_jack_x) translate([bx(x) - 6, by(14), car_z + car_t]) cube([12, 14, 5]);             // CT jacks
+        if (ain) {
+            // ADS1115 module, flat in its socket 11 mm up (its parts reach 2 mm above its board), and the DC-DC module
+            translate([bx(98.3), by(54.4), car_z + car_t + 11]) cube([17.0, 27.0, pcb_t + 2]);
+            translate([bx(99.2), by(21.65), car_z + car_t]) cube([19.65, 7.05, 10.16]);
+        }
         translate([esp_x0, by(car_w + esp_end), car_z + car_t]) {
             for (x = [0.3, board_w - 2.8]) translate([x, 23, 0]) cube([2.5, 51, sock_h]);                // sockets
             translate([0, 0, sock_h]) cube([board_w, board_l, pcb_t]);                                    // ESP board

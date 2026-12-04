@@ -35,6 +35,13 @@ term_w = term == 5.08 ? 15.6 : 12.9;   // a 3-pin block's width
 term_win = 0.5;            // room each side of a block in its window
 term_h = 13.0;             // MEASURE: the mated plug's height above the carrier
 term_out = 0.6;            // the header's face, past the carrier's edge
+// The analog option (-D ain=true, boards built with build_board.py's "ain"): the carrier is ain_dx longer at its
+// right end, which moves HEAT, the CT jacks and the right-hand standoff out with it, and adds a fifth port on the
+// front (A1) and back (A2) edges at ain_port_x. Its cover differs from the standard one (the longer box), so print
+// base-ain / cover-ain as a set.
+ain = false;
+ain_dx = 18.0;             // AIN_DX in build_board.py
+ain_port_x = 96.0;         // AIN_PORTS' x there: on the same 16 mm pitch as the probe ports
 // The pump clamps' 3.5 mm jacks (PJ-307 or CUI SJ1-3523N; the collar stands 2 mm past the carrier's right edge, into
 // this wall's hole), carrier y from the
 // front edge: CT1 and CT2
@@ -109,13 +116,16 @@ tab_slot_l = 8.0;
 $fn = 48;
 
 // ----------------------------------------------------------------- derived sizes
+car_le = ain ? car_l + ain_dx : car_l;     // the carrier's length as built
+car_holes_e = ain ? [for (h = car_holes) h[0] > 90 ? [h[0] + ain_dx, h[1]] : h] : car_holes;   // the right-hand one moves out
+port_xe = ain ? concat(port_x, [ain_port_x]) : port_x;     // the last one is A1 (front) and A2 (back)
 car_x0 = rj45_overhang - esp_x;            // the carrier's RJ45 edge: the jack ends flush with the outside
 car_y0 = wall + gap;
 car_z = floor_t + car_under;               // carrier bottom
 esp_x0 = car_x0 + esp_x;                   // the ESP board's RJ45 edge (= rj45_overhang)
 esp_y0 = car_y0 + esp_y;
 esp_z = car_z + car_t + sock_h;            // the ESP board's bottom
-out_l = car_x0 + car_l + gap + wall;
+out_l = car_x0 + car_le + gap + wall;
 out_w = car_y0 + car_w + gap + wall;
 in_l = out_l - 2 * wall;
 in_w = out_w - 2 * wall;
@@ -159,7 +169,7 @@ module shell() {
                 translate([wall, wall, floor_t]) rbox(in_l, in_w, in_h, max(corner_r - wall, 0.5));
             }
             // carrier standoffs, M3 self-tapping
-            for (h = car_holes) translate([car_x0 + h[0], car_y0 + h[1], floor_t - 0.01]) difference() {
+            for (h = car_holes_e) translate([car_x0 + h[0], car_y0 + h[1], floor_t - 0.01]) difference() {
                 cylinder(d = 6.5, h = car_under + 0.01);
                 cylinder(d = 2.6, h = car_under + 1);
             }
@@ -179,10 +189,11 @@ module shell() {
         // probe port windows, open to the split: one per port, front (P1-P4) and back (P5-P8), each just wider than
         // its block. 3.81 mm blocks leave a 2.1 mm post between windows; 5.08 mm ones are wider than the port
         // spacing, so their windows run together into one.
-        for (x = port_x, y = [-1, out_w - wall - 1])
+        for (x = port_xe, y = [-1, out_w - wall - 1])
             translate([car_x0 + x - term_w / 2 - term_win, y, term_z[0]])
                 cube([term_w + 2 * term_win, wall + 2, split - term_z[0] + 0.01]);
-        // right end: the HEAT window, the CT jacks' holes and a tunnel for a USB-C plug (for flashing; it's 26 mm in)
+        // right end: the HEAT window, the CT jacks' holes and a tunnel for a USB-C plug (for flashing; it's 26 mm in).
+        // With ain the jack is 44 mm in and the cover's end wall is in the way: a plug goes in from above with the cover off.
         translate([out_l - wall - 1, car_y0 + heat_c - term_w / 2 - term_win, term_z[0]])
             cube([wall + 2, term_w + 2 * term_win, split - term_z[0] + 0.01]);
         for (y = ct_jack_y)
@@ -222,6 +233,10 @@ module labels() {
     for (i = [0 : 3]) {
         engrave(str("P", i + 1), car_x0 + port_x[i], 0, split + 3.5, "front", 3.5);
         engrave(str("P", i + 5), car_x0 + port_x[i], 0, split + 3.5, "back", 3.5);
+    }
+    if (ain) {
+        engrave("A1", car_x0 + ain_port_x, 0, split + 3.5, "front", 3.5);
+        engrave("A2", car_x0 + ain_port_x, 0, split + 3.5, "back", 3.5);
     }
     for (i = [0 : 1])                                           // under each CT jack's hole, on the base
         engrave(["CT1", "CT2"][i], 0, car_y0 + ct_jack_y[i], car_z + car_t + ct_axis_h - ct_hole_d / 2 - 3, "right", 3);
@@ -288,12 +303,12 @@ module print_flip() { translate([0, out_w, out_h]) rotate([180, 0, 0]) children(
 // The boards, see-through in the preview (F5) only: never part of an STL.
 module boards_ghost() {
     %union() {
-        translate([car_x0, car_y0, car_z]) cube([car_l, car_w, car_t]);                                  // carrier
-        for (i = [0 : 3], y = [-term_out, car_w - 10.5 + term_out])                                      // probe ports
-            translate([car_x0 + port_x[i] - term_w / 2, car_y0 + y, car_z + car_t]) cube([term_w, 10.5, term_h]);
-        translate([car_x0 + car_l - 10.5 + term_out, car_y0 + heat_c - term_w / 2, car_z + car_t])
+        translate([car_x0, car_y0, car_z]) cube([car_le, car_w, car_t]);                                 // carrier
+        for (x = port_xe, y = [-term_out, car_w - 10.5 + term_out])                                      // probe ports
+            translate([car_x0 + x - term_w / 2, car_y0 + y, car_z + car_t]) cube([term_w, 10.5, term_h]);
+        translate([car_x0 + car_le - 10.5 + term_out, car_y0 + heat_c - term_w / 2, car_z + car_t])
             cube([10.5, term_w, term_h]);                                                                // HEAT
-        for (y = ct_jack_y) translate([car_x0 + car_l - 12.2, car_y0 + y - 6, car_z + car_t]) {               // CT jacks
+        for (y = ct_jack_y) translate([car_x0 + car_le - 12.2, car_y0 + y - 6, car_z + car_t]) {               // CT jacks
             cube([12.2, 12, 5]);
             translate([12.2, 6, 2.5]) rotate([0, 90, 0]) cylinder(d = 6, h = 2);
         }
@@ -304,6 +319,10 @@ module boards_ghost() {
             translate([board_l - 7.5, (board_w - usbc_w) / 2, sock_h + pcb_t]) cube([8, usbc_w, usbc_h]); // USB-C
             translate([poe_x, poe_y, sock_h + pcb_t]) cube([poe_l, poe_w, poe_top]);                      // PoE module
             for (y = [-1, board_w - 0.5]) translate([btn_x - 2, y, sock_h + btn_z - 1.5]) cube([4, 1.5, 3]); // buttons
+        }
+        if (ain) {      // ADS1115 module (board x 78.4-105.4, y 15.3-32.3, from the back edge) 11 mm up, and the DC-DC module
+            translate([car_x0 + 78.4, car_y0 + car_w - 32.3, car_z + car_t + 11]) cube([27, 17, 1.6]);
+            translate([car_x0 + 84.79, car_y0 + car_w - 42.65, car_z + car_t]) cube([19.65, 7.05, 10.16]);
         }
         if (wake) translate([wake_c[0], wake_c[1], out_h - top_t - wake_depth]) cylinder(d = wake_d - 0.4, h = wake_depth);
         if (oled) translate([oled_c[0] - oled_pcb[0] / 2, oled_c[1] - oled_pcb[1] / 2, out_h - top_t - oled_depth])
