@@ -76,6 +76,18 @@ modules), 93.4 mm high, 45.2 mm deep, plus 5.5 mm behind for the rail.
 
 - **Parts:** `din-base.stl` (the back), `din-cover.stl` (walls and front), `din-cover-text.stl` (the lettering, for a
   second colour), `din-hook.stl` (print two), `din-latch.stl` and `din-latch-guide.stl`.
+- **Analog option:** for the DIN carrier built with the analog option (the `din-*-ain` boards, 127.5 mm long, with
+  ports A1 on top and A2 on the bottom, an ADS1115 module and the DC-DC module), print the base and cover whose
+  names have `-ain`: `din-base-ain.stl` (or `din-base-ain-508.stl` for 5.08 mm blocks), `din-cover-ain.stl` and, for
+  a second colour, `din-cover-ain-text.stl`. The case is 132.9 mm along the rail (16 mm more) by 93.4 mm high and
+  45.2 mm deep, plus 5.5 mm behind for the rail. It has two more port windows (A1 in the top wall after P4, A2 in the
+  bottom wall after HEAT) with their labels, and its two right-hand standoffs and pillars are 16 mm further out, with
+  the board's holes and notches. The hooks, latch and latch guide are the standard ones. Render with `-D ain=true`.
+
+| Analog option, front | Back | Base from above |
+| --- | --- | --- |
+| ![](images/din-both-front-ain.png) | ![](images/din-both-back-ain.png) | ![](images/din-base-top-ain.png) |
+
 - **What faces where:** CT1, CT2, USB and P1–P4 face up; the network jack, P5–P8 and HEAT face down. The OLED, the
   WAKE button and every label are on the front. Nothing is on the right side; the left side has only the BOOT hole.
 - **Joining the halves:** four M3 × 12 self-tapping screws from the front, down bores in the cover into pillars in
@@ -110,6 +122,7 @@ Render it like the box, with `boiler-probes-din.scad` and `PART` set to `base`, 
 | --- | --- | --- |
 | `term` | 3.81 | The carrier's block size, 3.81 or 5.08: sets the windows' width. `-D term=5.08` renders the `-508` bases |
 | `term_h` | 13 mm | Height of a pluggable block with its plug in, above the carrier (sets the port windows). Made for the 5.08 mm blocks; a 3.81 mm plug is lower, so its windows have room above it |
+| `ain`, `ain_dx` | false, 18 mm | The analog option (below): `-D ain=true` makes the box 18 mm longer for the longer carrier |
 | `ct_axis_h` | 2.5 mm | The 3.5 mm jacks' bore centre above the carrier (sets the CT holes); from the jacks' drawings, not measured |
 | `poe_x`, `poe_l`, `poe_w`, `poe_y` | 19, 52, 27, 0 mm | The PoE module's footprint on the ESP board |
 | `poe_top` | 14 mm | ESP board top to the PoE module's top |
@@ -117,6 +130,26 @@ Render it like the box, with `boiler-probes-din.scad` and `PART` set to `base`, 
 | `sock_h` | 11 mm | ESP board bottom above the carrier: the female headers' height plus the male headers' spacer |
 | `oled_pcb`, `oled_holes` | 27.3 × 27.8, 23.3 × 23.8 mm | The OLED module's board and M2 hole spacing (these modules vary) |
 | `oled_view_dy`, `oled_glass_h`, `oled_depth` | −1.5, 1.8, 6 mm | The display's offset from the module's centre, its glass height, and the module's depth with its wires |
+
+## Analog option (box)
+
+For the carrier built with `build_board.py ... ain` (two analog inputs, an ADS1115 module and a DC-DC module), render
+with `-D ain=true`: the box is **123.4 × 65.4 × 45.2 mm** outside (the standard one is 105.4), with the carrier 118 mm
+long. Print `base-ain.stl` (or `base-ain-508.stl` for 5.08 mm blocks) and `cover-ain.stl`, plus `base-ain-text.stl`
+and `cover-ain-text.stl` for coloured lettering. **The cover is not the standard one**: it is longer, so the standard
+cover does not fit. HEAT, CT1, CT2 and the right-hand standoff move 18 mm out with the carrier's right end, and the
+front and back walls get a fifth window each, at the carrier's x = 96 on the same 16 mm pitch, labelled **A1** (front)
+and **A2** (back). The OLED and the WAKE button follow the longer box; the ADS1115 module's top is 14 mm below the
+OLED module, and the WAKE button's body (2 mm above it) is in front of it, over the port plugs with 3.6 mm to spare, so
+neither moved.
+
+| Front: P1–P4, A1 | Back: P5–P8, A2 | Base from above, with the boards |
+| --- | --- | --- |
+| ![](images/both-front-ain.png) | ![](images/both-back-ain.png) | ![](images/base-top-ain.png) |
+
+**USB:** with the longer carrier the ESP board's USB-C jack is about 44 mm in, so a plug no longer reaches it through
+the end wall's tunnel with the cover on. The tunnel stays: with the cover off, the base's half lets a plug be dropped in
+from above. Flash before closing the box, or over the network.
 
 ## Printing
 
@@ -143,6 +176,9 @@ OpenSCAD installed, the official image works:
 docker run --rm -v "$PWD":/w -w /w openscad/openscad:dev \
   openscad -D 'PART="base"' --backend=manifold -o base.stl boiler-probes-box.scad
 ```
+
+For the analog option add `-D ain=true` and name the files `base-ain.stl`, `base-ain-508.stl` (also `-D term=5.08`),
+`base-ain-text.stl`, `cover-ain.stl` and `cover-ain-text.stl`.
 
 Add `--imgsize=1400,900 --viewall --autocenter --camera=0,0,0,35,0,210,0 -o box.png` for a preview image (with
 `--render` it leaves out the see-through boards).

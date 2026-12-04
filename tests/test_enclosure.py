@@ -86,5 +86,41 @@ class EnclosureFitsCarrier(unittest.TestCase):
         self.assertEqual(scad("ct_axis_h"), 2.5)
 
 
+class AnalogOption(unittest.TestCase):
+    """The case's `ain` option against the board's ANALOG one: the right end moves out by AIN_DX, and a fifth port
+    window each side sits at the A1/A2 blocks."""
+
+    def setUp(self):
+        _src, self.c = board()
+        with open(os.path.join(ROOT, "enclosure", "boiler-probes-box.scad")) as f:
+            self.case = f.read()
+
+    def test_defaults_unchanged(self):
+        self.assertEqual(scad("car_l"), 100.0)
+        self.assertEqual(scad("port_x"), [32, 48, 64, 80])
+        self.assertEqual(scad("car_holes"), [[4, 56], [4, 4], [96, 54], [30, 30]])
+        self.assertEqual(self.case.count("ain = false;"), 1)
+
+    def test_longer_by_the_boards_amount(self):
+        self.assertEqual(scad("ain_dx"), self.c["AIN_DX"])
+        self.assertIn("car_le = ain ? car_l + ain_dx : car_l;", self.case)
+
+    def test_fifth_window_at_the_analog_ports(self):
+        xs = {x for _n, _s, x, _g in self.c["AIN_PORTS"]}
+        self.assertEqual(xs, {scad("ain_port_x")})
+        self.assertEqual({s for _n, s, _x, _g in self.c["AIN_PORTS"]}, {"front", "back"})
+        self.assertIn("concat(port_x, [ain_port_x])", self.case)
+        self.assertEqual(scad("ain_port_x") - scad("port_x")[-1], scad("port_x")[1] - scad("port_x")[0])   # same pitch
+        self.assertIn('engrave("A1"', self.case)
+        self.assertIn('engrave("A2"', self.case)
+
+    def test_standoff_moves_like_the_hole(self):
+        dx = self.c["AIN_DX"]
+        want = sorted([x + dx if x > 90 else x, round(self.c["H"] - y, 3)] for x, y in self.c["HOLES"])
+        have = sorted([h[0] + scad("ain_dx") if h[0] > 90 else h[0], h[1]] for h in scad("car_holes"))
+        self.assertEqual(have, want)
+        self.assertIn("h[0] > 90 ? [h[0] + ain_dx, h[1]] : h", self.case)
+
+
 if __name__ == "__main__":
     unittest.main()

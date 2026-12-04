@@ -100,6 +100,12 @@ i2c:
   scl: GPIO8
   frequency: 400kHz
 
+# Analog inputs A1 and A2: only on the carrier's "-ain" boards, with the ADS1115 module in J19 (address 0x48, ADDR on
+# the board is tied to GND). Off by default: uncomment this and the two "Analog" sensors below, and nothing else.
+#ads1115:
+#  - id: ads_hub
+#    address: 0x48
+
 sensor:
   # Probes 1 to 3 are the minimum the boiler module needs; the others add accuracy or a reading. A port with no
   # probe just reads "unknown". (With one probe per bus, dallas_temp needs no address.)
@@ -213,6 +219,34 @@ sensor:
       - calibrate_linear:
           - 0 -> 0
           - 0.03 -> 1.0
+
+  # Analog inputs (see the ads1115 block above; uncomment both together). A0_GND is port A1 and A1_GND is port A2.
+  # With the 150 ohm shunt fitted, a 4-20 mA sensor gives 0.6 to 3.0 V: the filter turns that into 0 to 100 %. For a
+  # 0-3.3 V sensor (shunt left out) use the sensor's own scale instead, and change the unit to match.
+  #- platform: ads1115
+  #  ads1115_id: ads_hub
+  #  multiplexer: A0_GND
+  #  gain: 4.096                 # full scale 4.096 V; the input itself must stay under 3.6 V
+  #  name: Analog A1
+  #  update_interval: 10s
+  #  unit_of_measurement: "%"
+  #  accuracy_decimals: 1
+  #  filters:
+  #    - calibrate_linear:
+  #        - 0.6 -> 0.0         # 4 mA
+  #        - 3.0 -> 100.0       # 20 mA
+  #- platform: ads1115
+  #  ads1115_id: ads_hub
+  #  multiplexer: A1_GND
+  #  gain: 4.096
+  #  name: Analog A2
+  #  update_interval: 10s
+  #  unit_of_measurement: "%"
+  #  accuracy_decimals: 1
+  #  filters:
+  #    - calibrate_linear:
+  #        - 0.6 -> 0.0
+  #        - 3.0 -> 100.0
 
   - platform: uptime
     name: Uptime

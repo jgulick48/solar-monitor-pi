@@ -1,12 +1,13 @@
 """Builds the boiler probe carrier board (KiCad 9) from this script: placement, nets and labels.
 Routing is done by Freerouting afterwards (see build.sh); this script's `finish` step adds the ground pours.
 
-  python3 build_board.py place <tht|smd> out.kicad_pcb [box|din] [3.81|5.08]   # placed and netted -> export DSN
-  python3 build_board.py finish in.kicad_pcb routes.ses out.kicad_pcb [box|din]   # import the routes, GND pours
+  python3 build_board.py place <tht|smd> out.kicad_pcb [box|din] [3.81|5.08] [ain]   # placed and netted -> export DSN
+  python3 build_board.py finish in.kicad_pcb routes.ses out.kicad_pcb [box|din] [ain]   # import the routes, GND pours
   python3 build_board.py clean in.kicad_pcb out.kicad_pcb   # remove dangling track ends (run before the DRC)
 
 Two layouts: "box" (100 x 60 mm, for ../enclosure/boiler-probes-box.scad) and "din" (111.5 x 88 mm, for the
 DIN-rail case ../enclosure/boiler-probes-din.scad). Same circuit, same pins, same firmware.
+"ain" builds the analog option of either layout: a longer board with two analog inputs (see ANALOG below).
 
 The Waveshare ESP32-P4-ETH (with its PoE module on top) plugs into two 1x20 sockets. Its pins, from the
 pinout drawing, by position k = 0 at the RJ45 end to 19 at the USB-C end:"""
@@ -28,6 +29,7 @@ PORTS = [("P1", "front", 32, "GPIO33"), ("P2", "front", 48, "GPIO27"), ("P3", "f
          ("P7", "back", 64, "GPIO22"), ("P8", "back", 80, "GPIO20")]
 
 BOX_HEAT_Y = 50.0              # HEAT block's centre, on the right edge
+BOX_W, BOX_H = 100.0, 60.0
 W, H = 100.0, 60.0             # board; y = 0 is the back (BOOT) edge, y = 60 the front (RESET) edge; x = 0 the RJ45 end
 HOLES = ((4.0, 4.0), (4.0, 56.0), (96.0, 6.0), (30.0, 30.0))   # M3 mounting holes (the enclosure's standoffs: car_holes)
 ESP_X0 = -1.9                  # the ESP board's RJ45 edge (its jack ends flush with the enclosure's outside)
@@ -95,6 +97,61 @@ JACK_BODY = (6.0, 7.7)         # the body: half its width, and how far it reache
 JACK_SILK = 6.3                # half the width of its printed outline: clear of the widened T and R pads
 BOX_JACKS = (("J12", "CT1", 19.0, "CT1_GPIO16"), ("J16", "CT2", 32.0, "CT2_GPIO17"))    # on the right edge, centre y
 
+# ---- The analog option ("ain"): two inputs for 4-20 mA or voltage sensors (a tank's level, a pressure), read by an
+# ADS1115 module in a socket, with a 5 V to 24 V DC-DC module for the sensors' loop supply. The board is AIN_DX
+# (box) or DIN_AIN_DX (DIN) longer at its right end: the jacks, HEAT (box), the right-hand mounting holes and the
+# DIN case's right-hand pillars move out by that much, and everything else stays where it is.
+#   Ports A1, A2 (J17, J18): the probe ports' 3-pin block: G, IN, 24 (ground, signal, the 24 V supply).
+#   Per input: a shunt from IN to ground (150 ohm 0.1 %: 4-20 mA reads 0.6-3.0 V; left out for a 0-3.3 V sensor),
+#     then 4.7k and 100 nF to the ADS1115's A0 (A1) or A1 (A2). The 4.7k also keeps a wire put on the wrong pin (24 V
+#     on IN, no shunt) to 4.4 mA into the ADS1115's input diodes, which take 10 mA.
+#   J19: a 1x10 socket for the purple ADS1115 module (VDD GND SCL SDA ADDR ALRT A0 A1 A2 A3; its own 10k pull-ups;
+#     ADDR to ground: address 0x48), on the OLED's I2C bus. The module lies flat 11 mm up, component side up, over
+#     the input parts, toward the board's back (box) or its left (DIN).
+#   U2: Mornsun B0524S-2WR3 (or the same SIP from another maker): 19.65 x 7.05 x 10.16 mm, pins on a 2.54 mm grid
+#     at positions 1 Vin, 2 GND, 4 0V, 6 +Vo; 24 V at up to 83 mA, short-circuit proof. Its 0V is tied to GND (the
+#     shunts measure against the board's ground). C6 10 uF on its input, C7 1 uF on its output, as its datasheet asks.
+#   5 V: the ESP board's header pin 40 (VCC1_5V: the PoE module's 5 V, or USB's), RESET_ROW position 19.
+ANALOG = False
+AIN_DX = 18.0                  # box: 100 -> 118 mm
+DIN_AIN_DX = 16.0              # DIN: 111.5 -> 127.5 mm
+AIN_PORTS = [("A1", "front", 96, "AIN1"), ("A2", "back", 96, "AIN2")]
+DIN_AIN_PORTS = [("A1", "top", 107, "AIN1"), ("A2", "bottom", 119, "AIN2")]
+AIN_5V_PIN = 19                # RESET_ROW position of the 5 V pin (header pin 40)
+ADS_PINS = ("3V3", "GND", "SCL_GPIO8", "SDA_GPIO7", "GND", "", "ADC0", "ADC1", "", "")
+ADS_LABELS = ("V", "G", "SCL", "SDA", "AD", "AL", "A0", "A1", "A2", "A3")
+ADS_BOARD = (27.0, 17.0, 1.3)  # the module: along its pins, across them, and its pin row from its edge
+BOX_ADS = (80.5, 30.5)         # J19 pin 1 (VDD); the pins run toward +x, the module lies toward the back (-y)
+DIN_ADS = (114.0, 52.36)       # J19 pin 1; the pins run toward -y, the module lies toward the left (-x)
+SIP_BODY = (-2.21, -0.9, 17.44, 6.15)      # U2's body from pin 1: the pins run along +x, the body toward +y
+SIP_PINS = (("1", 0.0, "5V"), ("2", 2.54, "GND"), ("4", 7.62, "GND"), ("6", 12.7, "24V"))
+BOX_SIP = (82.0, 35.4)         # U2 pin 1
+DIN_SIP = (101.4, 15.5)
+
+
+def use_analog(on=True):
+    global ANALOG
+    ANALOG = bool(on)
+
+
+def right(x, layout="box"):
+    """An x at the board's right end, moved out on the analog option."""
+    return x + ((DIN_AIN_DX if layout == "din" else AIN_DX) if ANALOG else 0.0)
+
+
+def box_holes():
+    return tuple((right(x) if x > 90 else x, y) for x, y in HOLES)
+
+
+def din_holes():
+    return tuple((right(x, "din") if x > 100 else x, y) for x, y in DIN_HOLES)
+
+
+def din_notches():
+    return tuple((right(x0, "din") if x0 > 100 else x0, y0, right(x1, "din") if x1 > 100 else x1, y1)
+                 for x0, y0, x1, y1 in DIN_NOTCHES)
+
+
 FP = "/usr/share/kicad/footprints/"
 MM = pcbnew.FromMM
 
@@ -105,13 +162,13 @@ def pt(x, y):
 
 def din_outline():
     """The DIN board's outline, clockwise from the top left, with the pillar notches cut out of its edges."""
-    (tx0, _, tx1, ty1), (rx0, ra0, _, ra1), (_, rb0, _, rb1), (_, by0, bx1, _) = DIN_NOTCHES
+    (tx0, _, tx1, ty1), (rx0, ra0, _, ra1), (_, rb0, _, rb1), (_, by0, bx1, _) = din_notches()
     hw, d = JACK_NOTCH
     jacks = [c for _r, _l, x, _g in sorted(DIN_JACKS, key=lambda j: j[2])
              for c in ((x - hw, 0), (x - hw, d), (x + hw, d), (x + hw, 0))]
-    return [(0, 0)] + jacks + [(tx0, 0), (tx0, ty1), (tx1, ty1), (tx1, 0), (DIN_W, 0),
-            (DIN_W, ra0), (rx0, ra0), (rx0, ra1), (DIN_W, ra1), (DIN_W, rb0), (rx0, rb0), (rx0, rb1), (DIN_W, rb1),
-            (DIN_W, DIN_H), (bx1, DIN_H), (bx1, by0), (0, by0)]
+    return [(0, 0)] + jacks + [(tx0, 0), (tx0, ty1), (tx1, ty1), (tx1, 0), (W, 0),
+            (W, ra0), (rx0, ra0), (rx0, ra1), (W, ra1), (W, rb0), (rx0, rb0), (rx0, rb1), (W, rb1),
+            (W, DIN_H), (bx1, DIN_H), (bx1, by0), (0, by0)]
 
 
 def box_outline():
@@ -126,8 +183,10 @@ def use_layout(layout):
     """Point the module's W, H at the layout being built (terminal() and finish() read them)."""
     global W, H
     if layout == "din":
-        W, H = DIN_W, DIN_H
-    elif layout != "box":
+        W, H = right(DIN_W, "din"), DIN_H
+    elif layout == "box":
+        W, H = right(BOX_W), BOX_H
+    else:
         raise SystemExit(f"unknown layout: {layout}")
 
 
@@ -156,6 +215,8 @@ class Board:
         ns.SetNetclass("AC24", ac)
         ns.SetNetclassPatternAssignment("GND", "Power")
         ns.SetNetclassPatternAssignment("3V3", "Power")
+        for n in ("5V", "24V"):
+            ns.SetNetclassPatternAssignment(n, "Power")
         for n in ("HC_A", "HC_B", "HC_LED"):
             ns.SetNetclassPatternAssignment(n, "AC24")
         self.outline()
@@ -296,6 +357,103 @@ class Board:
             xs = [x for x, _y in pads.values()]
             self.text(name, (min(xs) + max(xs)) / 2, ys[0] - 3.5, 0.8)
 
+    # ------------------------------------------------------------------ the analog option
+    def shunt(self, ref, x, y, n1, n2):
+        """An input's shunt: through-hole on every board, since it is fitted (or not) to suit the sensor."""
+        fp = self.add("Resistor_THT", "R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal", ref, "150R 0.1%", x, y, 0,
+                      {"1": n1, "2": n2})
+        self.ref_inside(fp)
+        return fp
+
+    def sip_dcdc(self, ref, x, y):
+        """U2, the 5 V to 24 V module, pin 1 at (x, y): drawn here, as KiCad's library has no footprint for it."""
+        fp = pcbnew.FOOTPRINT(self.b)
+        fp.SetReference(ref)
+        fp.SetValue("B0524S-2WR3")
+        fp.SetFPID(pcbnew.LIB_ID("carrier", "DCDC_SIP_B0524S-2WR3"))     # Freerouting's result needs a named footprint
+        fp.SetPosition(pt(x, y))
+        self.b.Add(fp)
+        for num, dx, net in SIP_PINS:
+            pad = pcbnew.PAD(fp)
+            pad.SetNumber(num)
+            pad.SetAttribute(pcbnew.PAD_ATTRIB_PTH)
+            pad.SetShape(pcbnew.PAD_SHAPE_RECT if num == "1" else pcbnew.PAD_SHAPE_CIRCLE)
+            pad.SetSize(pcbnew.VECTOR2I(MM(1.8), MM(1.8)))
+            pad.SetDrillSize(pcbnew.VECTOR2I(MM(1.0), MM(1.0)))
+            pad.SetLayerSet(pcbnew.PAD.PTHMask())
+            pad.SetPosition(pt(x + dx, y))
+            pad.SetNet(self.net(net))
+            fp.Add(pad)
+        x0, y0, x1, y1 = SIP_BODY
+        for layer, grow, width in ((pcbnew.F_SilkS, 0.12, 0.12), (pcbnew.F_Fab, 0.0, 0.1), (pcbnew.F_CrtYd, 0.25, 0.05)):
+            r = pcbnew.PCB_SHAPE(fp)
+            r.SetShape(pcbnew.SHAPE_T_RECT)
+            r.SetStart(pt(x + x0 - grow, y + y0 - grow)); r.SetEnd(pt(x + x1 + grow, y + y1 + grow))
+            r.SetLayer(layer); r.SetWidth(MM(width))
+            fp.Add(r)
+        t = fp.Reference()
+        t.SetVisible(True)
+        t.SetPosition(pt(x + (x0 + x1) / 2, y + 3.4))
+        t.SetTextSize(pcbnew.VECTOR2I(MM(0.8), MM(0.8)))
+        t.SetTextThickness(MM(0.12))
+        fp.Value().SetVisible(False)
+        self.text("5V", x - 0.2, y + 1.9, 0.8)
+        self.text("24V", x + 12.7, y + 1.9, 0.8)
+        self.bom.append((ref, "B0524S-2WR3", "SIP 19.65x7.05mm, pins 1 2 4 6", ""))
+        return fp
+
+    def ads_socket(self, x, y, rot, label_d, name_at):
+        """J19, the ADS1115 module's socket, pin 1 (VDD) at (x, y); label_d: each pin's label, from its pad;
+        name_at: (x, y, turned) of the module's name. Draws the module's outline: where it lies, 11 mm up."""
+        fp = self.add("Connector_PinSocket_2.54mm", "PinSocket_1x10_P2.54mm_Vertical", "J19", "ADS1115 module", x, y,
+                      rot, {str(i + 1): n for i, n in enumerate(ADS_PINS)})
+        fp.Reference().SetVisible(False)
+        pads = {int(p.GetNumber()): (pcbnew.ToMM(p.GetPosition().x), pcbnew.ToMM(p.GetPosition().y)) for p in fp.Pads()}
+        for n, (px, py) in pads.items():
+            self.text(ADS_LABELS[n - 1], px + label_d[0], py + label_d[1], 0.8)
+        along, across, edge = ADS_BOARD
+        (ax, ay), (bx, by) = pads[1], pads[10]
+        m = (along - 9 * 2.54) / 2
+        if abs(ay - by) < 0.01:         # pins along x (pin 1 at the left): the module toward -y
+            if bx < ax:
+                raise SystemExit("J19 runs the wrong way")
+            box = (ax - m, ay + edge - across, bx + m, ay + edge)
+        else:                           # pins along y (pin 1 at the bottom): the module toward -x
+            if by > ay:
+                raise SystemExit("J19 runs the wrong way")
+            box = (ax + edge - across, by - m, ax + edge, ay + m)
+        r = pcbnew.PCB_SHAPE(self.b)
+        r.SetShape(pcbnew.SHAPE_T_RECT)
+        r.SetStart(pt(box[0], box[1])); r.SetEnd(pt(box[2], box[3]))
+        r.SetLayer(pcbnew.F_Fab); r.SetWidth(MM(0.1))
+        self.b.Add(r)
+        self.text("ADS1115", name_at[0], name_at[1], 0.8, rot=name_at[2])
+        return box
+
+    def analog(self, ports, edge_in, sip, ads, ads_rot, label_d, name_at, parts, smd_ref=None):
+        """The analog option's parts. ports: (name, side, centre, net); edge_in: side -> (pad 1 offset along the
+        edge, the pin row's place across it, the terminal's side, the port text's place, the pin labels' offset);
+        parts: ref -> (x, y) of pad 1; smd_ref: where an SMD part's name goes, from its pad 1 (default: above it)."""
+        for i, (name, side, c, net) in enumerate(ports):
+            d1, row, tside, ty, ly = edge_in[side]
+            self.terminal(f"J{17 + i}", name, c + d1, row, tside, {"1": "GND", "2": net, "3": "24V"})
+            self.text(f"{name}  analog", c, ty, 1.2)
+            self.pin_labels(f"J{17 + i}", ("G", "IN", "24"), 0, ly)
+            adc = f"ADC{i}"
+            self.shunt(f"R{13 + i}", *parts[f"R{13 + i}"], net, "GND")
+            made = [self.resistor(f"R{15 + i}", "4.7k", *parts[f"R{15 + i}"], net, adc, lcsc="C17673"),
+                    self.capacitor(f"C{4 + i}", "100nF", *parts[f"C{4 + i}"], adc, "GND", lcsc="C49678")]
+            if smd_ref and self.variant != "tht":
+                for fp, ref in zip(made, (f"R{15 + i}", f"C{4 + i}")):
+                    fp.Reference().SetPosition(pt(parts[ref][0] + smd_ref[0], parts[ref][1] + smd_ref[1]))
+        self.capacitor("C6", "10uF", *parts["C6"], "5V", "GND", lcsc="C15850")
+        self.capacitor("C7", "1uF", *parts["C7"], "24V", "GND", lcsc="C28323")
+        self.sip_dcdc("U2", *sip)
+        self.ads_socket(ads[0], ads[1], ads_rot, label_d, name_at)
+        if RESET_ROW[AIN_5V_PIN]:
+            raise SystemExit("the 5 V pin is in use")
+        self.repin("J1", AIN_5V_PIN, "5V")
+
     # ------------------------------------------------------------------ layout
     def jack(self, ref, label, x, y, rot, nets, box):
         """A 3.5 mm jack with its S pin at (x, y); box: its body's outline on the board (x0, y0, x1, y1). The CUI
@@ -364,7 +522,7 @@ class Board:
         # They are 5 mm high: CT2 and the socket ends sit under the ESP board's USB end, 11 mm up.
         for ref, label, x, gpio in DIN_JACKS:
             self.jack(ref, label, x, JACK_EDGE, 180, {"S": gpio, "T": "BIAS"},
-                      (x - JACK_SILK, 0.3, min(x + JACK_SILK, DIN_NOTCHES[0][0] - 0.3),
+                      (x - JACK_SILK, 0.3, min(x + JACK_SILK, din_notches()[0][0] - 0.3),
                        JACK_EDGE + JACK_BODY[1] - 0.1))
             self.text(label, x, 16.0 if label == "CT1" else 15.6, 1.0, layer=pcbnew.B_SilkS, bold=True)
         hx = DIN_HEAT_X
@@ -411,9 +569,21 @@ class Board:
             row = "J1" if gpio in RESET_ROW else "J2"
             k = (RESET_ROW if row == "J1" else BOOT_ROW).index(gpio)
             self.repin(row, k, f"{name}_{gpio}")
-        for i, (x, y) in enumerate(DIN_HOLES):
+        if ANALOG:
+            # the module lies over x 98.3-115.3, y 27.4-54.4, with the inputs' parts under it; U2 is top right
+            self.analog(DIN_AIN_PORTS,
+                        {"top": (TERM_PITCH, TERM_IN, "back", 2.6, 3.4),
+                         "bottom": (-TERM_PITCH, H - TERM_IN, "front", H - 2.8, -3.4)},
+                        DIN_SIP, DIN_ADS, 180, (2.5, 0), (112.0, 41.0, 90),
+                        {"R13": (100.0, 31.0), "R14": (100.0, 43.0), "C6": (101.0, 24.3), **(
+                            {"R15": (100.0, 34.2), "C4": (102.0, 37.5), "R16": (100.0, 46.2), "C5": (102.0, 49.5),
+                             "C7": (109.0, 24.3)} if tht else
+                            {"R15": (101.0, 35.5), "C4": (105.0, 35.5), "R16": (101.0, 47.5), "C5": (105.0, 47.5),
+                             "C7": (105.0, 24.3)})})
+        for i, (x, y) in enumerate(din_holes()):
             self.add("MountingHole", "MountingHole_3.2mm_M3", f"H{i + 1}", "M3", x, y).Reference().SetVisible(False)
-        self.text("Boiler probe carrier, DIN rail  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v3  " + TERM_NAME + " mm", 62.0, 33.0,
+        self.text("Boiler probe carrier, DIN rail  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v3  " + TERM_NAME + " mm"
+                  + ("  analog" if ANALOG else ""), 62.0, 33.0,
                   1.2, layer=pcbnew.B_SilkS, bold=True)
         self.text("USB", DIN_ESP_X0 + ESP_W / 2, 34.0, 0.9)
         self.text("RJ45", DIN_ESP_X0 + ESP_W / 2, 68.5, 0.9)
@@ -455,14 +625,17 @@ class Board:
         self.terminal("J11", "HEAT", W - TERM_IN + (BOX_HEAT_OUT_508 if TERM_NAME == "5.08" else 0), BOX_HEAT_Y + TERM_PITCH,
                       "right", {"1": "HC_A", "3": "HC_B"})
         self.pin_labels("J11", ("AC", "", "AC"), -3.0, 0, pcbnew.B_SilkS, 0.8)    # 24 VAC, on the outer pins
-        self.text("HEAT", 96.0, 41.0, 0.9)
+        self.text("HEAT", W - 4.0, 41.0, 0.9)
         # pump current clamps: two 3.5 mm jacks on the right edge, their collars past the edge. The SCT-013's plug
         # uses tip and sleeve only: sleeve to the ADC input, tip to BIAS (OpenEnergyMonitor's convention); ring and
         # the PJ-307's two switch contacts are not connected.
         for ref, label, y, gpio in BOX_JACKS:
             self.jack(ref, label, W - JACK_EDGE, y, 90, {"S": gpio, "T": "BIAS"},
                       (W - JACK_EDGE - JACK_BODY[1] + 0.1, y - JACK_SILK, W - 0.3, y + JACK_SILK))
-            self.text(label, 81.5, y, 1.0, bold=True)
+            if ANALOG:                          # beside its jack, under the ADS1115 module's end (CT2: by the jack's back)
+                self.text(label, 101.8, y if label == "CT1" else y - 4.5, 1.0, bold=True)
+            else:
+                self.text(label, 81.5, y, 1.0, bold=True)
         if tht:
             self.resistor("R10", "47k", 44.5, 25.0, "HEAT_GPIO46", "3V3")
             self.capacitor("C1", "1uF", 44.5, 28.5, "HEAT_GPIO46", "GND")
@@ -512,9 +685,22 @@ class Board:
             k = (RESET_ROW if row == "J1" else BOOT_ROW).index(gpio)
             self.repin(row, k, f"{name}_{gpio}")
         # mounting holes (M3) in the corners left free
-        for i, (x, y) in enumerate(HOLES):
+        if ANALOG:
+            # the module lies over x 78.4-105.4, y 14.8-31.8 (and the jacks' backs), the inputs' parts under it; U2
+            # and its capacitors are in front of it
+            self.analog(AIN_PORTS,
+                        {"front": (-TERM_PITCH, H - TERM_IN, "front", 57.2, -3.4),
+                         "back": (TERM_PITCH, TERM_IN, "back", 2.6, 3.4)},
+                        BOX_SIP, BOX_ADS, 90, (0, 2.0), (101.8, 23.3, 0),
+                        {"R13": (87.0, 23.5), "R14": (87.0, 17.5), **(
+                            {"R15": (87.0, 26.5), "C4": (79.5, 25.0), "R16": (87.0, 20.5), "C5": (79.5, 19.0),
+                             "C6": (87.5, 43.4), "C7": (95.0, 43.4)} if tht else
+                            {"R15": (88.0, 26.5), "C4": (79.5, 26.5), "R16": (88.0, 20.5), "C5": (79.5, 20.5),
+                             "C6": (88.0, 44.6), "C7": (92.0, 44.6)})}, smd_ref=(5.0, 0))
+        for i, (x, y) in enumerate(box_holes()):
             self.add("MountingHole", "MountingHole_3.2mm_M3", f"H{i + 1}", "M3", x, y).Reference().SetVisible(False)
-        self.text("Boiler probe carrier  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v3  " + TERM_NAME + " mm", 52.0, 57.0, 1.2,
+        self.text("Boiler probe carrier  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v3  " + TERM_NAME + " mm"
+                  + ("  analog" if ANALOG else ""), 52.0, 57.0, 1.2,
                   layer=pcbnew.B_SilkS, bold=True)
         self.text("RESET >", 16.1, 41.8, 0.8)
         self.text("< BOOT", 16.1, 18.2, 0.8)
@@ -524,7 +710,8 @@ class Board:
         next(p for p in fp.Pads() if p.GetNumber() == str(k + 1)).SetNet(self.net(net))
 
 
-def finish(path_in, ses, path_out, layout="box"):
+def finish(path_in, ses, path_out, layout="box", analog=False):
+    use_analog(analog)
     use_layout(layout)
     b = pcbnew.LoadBoard(path_in)
     if not pcbnew.ImportSpecctraSES(b, ses):
@@ -563,6 +750,7 @@ def clean(path_in, path_out):
 
 if __name__ == "__main__":
     if sys.argv[1] == "place":
+        use_analog("ain" in sys.argv[6:])
         use_terminals(sys.argv[5] if len(sys.argv) > 5 else "3.81")
         brd = Board(sys.argv[2], sys.argv[4] if len(sys.argv) > 4 else "box")
         brd.build()
@@ -575,4 +763,4 @@ if __name__ == "__main__":
     elif sys.argv[1] == "clean":
         clean(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == "finish":
-        finish(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else "box")
+        finish(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else "box", "ain" in sys.argv[6:])

@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 880" width="1280" height="880" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1520" width="1280" height="1520" font-family="Helvetica, Arial, sans-serif">
 <title>Carrier board for the boiler probes: circuit diagram</title>
 <style>.w{fill:none;stroke:#111;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}.plate{stroke:#111;stroke-width:2.4;stroke-linecap:round}.sym{fill:#fff;stroke:#111;stroke-width:1.6;stroke-linejoin:round}.fill{fill:#111;stroke:none}.dot{fill:#111}.term{fill:#fff;stroke:#111;stroke-width:1.6}.box{fill:none;stroke:#555;stroke-width:1.2;stroke-dasharray:6 4}.rule{stroke:#bbb;stroke-width:1}.t{font-size:12.5px;fill:#111}.s{font-size:12px;fill:#444}.net{font-size:12.5px;font-weight:bold;fill:#111}.h{font-size:15px;font-weight:bold;fill:#111}.title{font-size:20px;font-weight:bold;fill:#111}.m{font-size:12.5px;fill:#111;font-family:DejaVu Sans Mono, Menlo, Consolas, monospace}</style>
-<rect x="0" y="0" width="1280" height="880" fill="#fff"/>
+<rect x="0" y="0" width="1280" height="1520" fill="#fff"/>
 <text class="title" x="40" y="40" text-anchor="start" xml:space="preserve">Carrier board for the boiler probes: circuit</text>
-<text class="s" x="40" y="62" text-anchor="start" xml:space="preserve">The same circuit on all four boards (box and DIN rail, through-hole and SMD). Drawn by schematic.py; the nets are those in build_board.py.</text>
+<text class="s" x="40" y="62" text-anchor="start" xml:space="preserve">The same circuit on the four standard boards (box and DIN rail, through-hole and SMD); the analog inputs at the bottom are only on the -ain boards. The nets are those in build_board.py.</text>
 <text class="h" x="40" y="100" text-anchor="start" xml:space="preserve">Call for heat (HEAT, J11): 24 VAC in, isolated</text>
 <circle class="term" cx="190" cy="160" r="4"/>
 <text class="t" x="178" y="164" text-anchor="end" xml:space="preserve">J11 pin 1  AC</text>
@@ -205,5 +205,154 @@
 <text class="s" x="930" y="730" text-anchor="start" xml:space="preserve">J1, J2: two 1×20 sockets for the Waveshare</text>
 <text class="s" x="930" y="748" text-anchor="start" xml:space="preserve">ESP32-P4-ETH. The ESP board supplies 3V3 and GND</text>
 <text class="s" x="930" y="766" text-anchor="start" xml:space="preserve">and carries every GPIO named on this page.</text>
-<text class="s" x="930" y="784" text-anchor="start" xml:space="preserve">The carrier has no power supply of its own.</text>
+<text class="s" x="930" y="784" text-anchor="start" xml:space="preserve">The standard carrier has no power supply of its own.</text>
+<line class="rule" x1="40" y1="896" x2="1240" y2="896"/>
+<rect class="box" x="30" y="912" width="1220" height="588"/>
+<text class="h" x="40" y="940" text-anchor="start" xml:space="preserve">Analog inputs A1 and A2 (J17, J18): only on the -ain boards</text>
+<text class="s" x="40" y="960" text-anchor="start" xml:space="preserve">tht-ain, smd-ain, din-tht-ain, din-smd-ain and the same four with -508. The other boards have none of this: no J17 to J19, no U2.</text>
+<text class="m" x="40" y="992" text-anchor="start" xml:space="preserve">Port  Block  Shunt  Series  Cap   ADS1115 pin</text>
+<text class="m" x="40" y="1010" text-anchor="start" xml:space="preserve">A1    J17    R13    R15     C4    A0</text>
+<text class="m" x="40" y="1028" text-anchor="start" xml:space="preserve">A2    J18    R14    R16     C5    A1</text>
+<text class="s" x="40" y="1058" text-anchor="start" xml:space="preserve">Port A1 shown; A2 is the same, with the parts in the table.</text>
+<circle class="term" cx="150" cy="1106" r="4"/>
+<text class="t" x="138" y="1110" text-anchor="end" xml:space="preserve">J17 pin 3  24</text>
+<circle class="term" cx="150" cy="1156" r="4"/>
+<text class="t" x="138" y="1160" text-anchor="end" xml:space="preserve">J17 pin 2  IN</text>
+<circle class="term" cx="150" cy="1206" r="4"/>
+<text class="t" x="138" y="1210" text-anchor="end" xml:space="preserve">J17 pin 1  G</text>
+<polyline class="w" points="154,1106 330,1106"/>
+<polyline class="w" points="330,1106 330,1096"/>
+<line class="plate" x1="320" y1="1096" x2="340" y2="1096"/>
+<text class="net" x="330" y="1090" text-anchor="middle" xml:space="preserve">24V</text>
+<polyline class="w" points="154,1156 420,1156"/>
+<circle class="dot" cx="250" cy="1156" r="3.2"/>
+<polyline class="w" points="250,1156 250,1163 244,1166 256,1172 244,1178 256,1184 244,1190 256,1196 250,1199 250,1206"/>
+<text class="t" x="264" y="1185" text-anchor="start" xml:space="preserve">R13  150 Ω 0.1 %</text>
+<circle class="dot" cx="250" cy="1206" r="3.2"/>
+<polyline class="w" points="154,1206 250,1206"/>
+<polyline class="w" points="250,1206 250,1214"/>
+<line class="w" x1="238" y1="1214" x2="262" y2="1214"/>
+<line class="w" x1="242" y1="1219" x2="258" y2="1219"/>
+<line class="w" x1="246" y1="1224" x2="254" y2="1224"/>
+<text class="s" x="278" y="1202" text-anchor="start" xml:space="preserve">Fit R13 for a 4-20 mA sensor;</text>
+<text class="s" x="278" y="1218" text-anchor="start" xml:space="preserve">leave it out for a 0-3.3 V one.</text>
+<polyline class="w" points="330,1156 357,1156 360,1150 366,1162 372,1150 378,1162 384,1150 390,1162 393,1156 420,1156"/>
+<text class="t" x="375" y="1142" text-anchor="middle" xml:space="preserve">R15  4.7 kΩ</text>
+<polyline class="w" points="420,1156 672,1156"/>
+<circle class="dot" cx="540" cy="1156" r="3.2"/>
+<polyline class="w" points="540,1156 540,1177"/>
+<polyline class="w" points="540,1185 540,1206"/>
+<line class="plate" x1="528" y1="1177" x2="552" y2="1177"/>
+<line class="plate" x1="528" y1="1185" x2="552" y2="1185"/>
+<text class="t" x="558" y="1185" text-anchor="start" xml:space="preserve">C4  100 nF</text>
+<polyline class="w" points="540,1206 540,1214"/>
+<line class="w" x1="528" y1="1214" x2="552" y2="1214"/>
+<line class="w" x1="532" y1="1219" x2="548" y2="1219"/>
+<line class="w" x1="536" y1="1224" x2="544" y2="1224"/>
+<text class="net" x="600" y="1146" text-anchor="middle" xml:space="preserve">ADC0</text>
+<text class="net" x="700" y="992" text-anchor="start" xml:space="preserve">J19  ADS1115 module</text>
+<rect class="sym" x="700" y="1000" width="30" height="240"/>
+<text class="t" x="715" y="1016" text-anchor="middle" xml:space="preserve">1</text>
+<polyline class="w" points="672,1012 700,1012"/>
+<text class="s" x="738" y="1016" text-anchor="start" xml:space="preserve">VDD</text>
+<text class="t" x="792" y="1016" text-anchor="start" xml:space="preserve">3V3</text>
+<text class="t" x="715" y="1040" text-anchor="middle" xml:space="preserve">2</text>
+<polyline class="w" points="672,1036 700,1036"/>
+<text class="s" x="738" y="1040" text-anchor="start" xml:space="preserve">GND</text>
+<text class="t" x="792" y="1040" text-anchor="start" xml:space="preserve">GND</text>
+<text class="t" x="715" y="1064" text-anchor="middle" xml:space="preserve">3</text>
+<polyline class="w" points="672,1060 700,1060"/>
+<text class="s" x="738" y="1064" text-anchor="start" xml:space="preserve">SCL</text>
+<text class="t" x="792" y="1064" text-anchor="start" xml:space="preserve">GPIO8  SCL</text>
+<text class="t" x="715" y="1088" text-anchor="middle" xml:space="preserve">4</text>
+<polyline class="w" points="672,1084 700,1084"/>
+<text class="s" x="738" y="1088" text-anchor="start" xml:space="preserve">SDA</text>
+<text class="t" x="792" y="1088" text-anchor="start" xml:space="preserve">GPIO7  SDA</text>
+<text class="t" x="715" y="1112" text-anchor="middle" xml:space="preserve">5</text>
+<polyline class="w" points="672,1108 700,1108"/>
+<text class="s" x="738" y="1112" text-anchor="start" xml:space="preserve">ADDR</text>
+<text class="t" x="792" y="1112" text-anchor="start" xml:space="preserve">GND</text>
+<text class="t" x="715" y="1136" text-anchor="middle" xml:space="preserve">6</text>
+<polyline class="w" points="672,1132 700,1132"/>
+<text class="s" x="738" y="1136" text-anchor="start" xml:space="preserve">ALRT</text>
+<text class="t" x="792" y="1136" text-anchor="start" xml:space="preserve">not connected</text>
+<text class="t" x="715" y="1160" text-anchor="middle" xml:space="preserve">7</text>
+<polyline class="w" points="672,1156 700,1156"/>
+<text class="s" x="738" y="1160" text-anchor="start" xml:space="preserve">A0</text>
+<text class="t" x="792" y="1160" text-anchor="start" xml:space="preserve">ADC0  (port A1)</text>
+<text class="t" x="715" y="1184" text-anchor="middle" xml:space="preserve">8</text>
+<polyline class="w" points="672,1180 700,1180"/>
+<text class="s" x="738" y="1184" text-anchor="start" xml:space="preserve">A1</text>
+<text class="t" x="792" y="1184" text-anchor="start" xml:space="preserve">ADC1  (port A2)</text>
+<text class="t" x="715" y="1208" text-anchor="middle" xml:space="preserve">9</text>
+<polyline class="w" points="672,1204 700,1204"/>
+<text class="s" x="738" y="1208" text-anchor="start" xml:space="preserve">A2</text>
+<text class="t" x="792" y="1208" text-anchor="start" xml:space="preserve">not connected</text>
+<text class="t" x="715" y="1232" text-anchor="middle" xml:space="preserve">10</text>
+<polyline class="w" points="672,1228 700,1228"/>
+<text class="s" x="738" y="1232" text-anchor="start" xml:space="preserve">A3</text>
+<text class="t" x="792" y="1232" text-anchor="start" xml:space="preserve">not connected</text>
+<text class="s" x="700" y="1262" text-anchor="start" xml:space="preserve">The module shares the OLED's I²C bus, at address 0x48 (ADDR to GND),</text>
+<text class="s" x="700" y="1280" text-anchor="start" xml:space="preserve">and has its own 10 kΩ pull-ups. A2's wire arrives at pin 8.</text>
+<text class="h" x="40" y="1318" text-anchor="start" xml:space="preserve">24 V for the sensors: from the ESP board's 5 V</text>
+<text class="net" x="40" y="1378" text-anchor="start" xml:space="preserve">ESP board header pin 40</text>
+<text class="s" x="40" y="1398" text-anchor="start" xml:space="preserve">(PoE module's 5 V, or USB's)</text>
+<polyline class="w" points="224,1384 390,1384"/>
+<circle class="dot" cx="250" cy="1384" r="3.2"/>
+<polyline class="w" points="250,1384 250,1405"/>
+<polyline class="w" points="250,1413 250,1434"/>
+<line class="plate" x1="238" y1="1405" x2="262" y2="1405"/>
+<line class="plate" x1="238" y1="1413" x2="262" y2="1413"/>
+<text class="t" x="268" y="1413" text-anchor="start" xml:space="preserve">C6  10 µF</text>
+<polyline class="w" points="250,1434 250,1442"/>
+<line class="w" x1="238" y1="1442" x2="262" y2="1442"/>
+<line class="w" x1="242" y1="1447" x2="258" y2="1447"/>
+<line class="w" x1="246" y1="1452" x2="254" y2="1452"/>
+<text class="net" x="300" y="1374" text-anchor="middle" xml:space="preserve">5V</text>
+<rect class="box" x="390" y="1354" width="170" height="100"/>
+<text class="net" x="475" y="1346" text-anchor="middle" xml:space="preserve">U2  B0524S-2WR3</text>
+<text class="s" x="475" y="1472" text-anchor="middle" xml:space="preserve">5 V to 24 V, 2 W; 0V is tied to GND: not isolated</text>
+<text class="t" x="379" y="1378" text-anchor="end" xml:space="preserve">1</text>
+<text class="s" x="400" y="1388" text-anchor="start" xml:space="preserve">Vin</text>
+<text class="t" x="379" y="1418" text-anchor="end" xml:space="preserve">2</text>
+<text class="s" x="400" y="1428" text-anchor="start" xml:space="preserve">GND</text>
+<text class="t" x="571" y="1418" text-anchor="start" xml:space="preserve">4</text>
+<text class="s" x="550" y="1428" text-anchor="end" xml:space="preserve">0V</text>
+<text class="t" x="571" y="1378" text-anchor="start" xml:space="preserve">6</text>
+<text class="s" x="550" y="1388" text-anchor="end" xml:space="preserve">+Vo</text>
+<polyline class="w" points="390,1424 350,1424"/>
+<polyline class="w" points="350,1424 350,1432"/>
+<line class="w" x1="338" y1="1432" x2="362" y2="1432"/>
+<line class="w" x1="342" y1="1437" x2="358" y2="1437"/>
+<line class="w" x1="346" y1="1442" x2="354" y2="1442"/>
+<polyline class="w" points="560,1424 600,1424"/>
+<polyline class="w" points="600,1424 600,1432"/>
+<line class="w" x1="588" y1="1432" x2="612" y2="1432"/>
+<line class="w" x1="592" y1="1437" x2="608" y2="1437"/>
+<line class="w" x1="596" y1="1442" x2="604" y2="1442"/>
+<polyline class="w" points="560,1384 780,1384"/>
+<circle class="dot" cx="690" cy="1384" r="3.2"/>
+<polyline class="w" points="690,1384 690,1405"/>
+<polyline class="w" points="690,1413 690,1434"/>
+<line class="plate" x1="678" y1="1405" x2="702" y2="1405"/>
+<line class="plate" x1="678" y1="1413" x2="702" y2="1413"/>
+<text class="t" x="708" y="1413" text-anchor="start" xml:space="preserve">C7  1 µF</text>
+<polyline class="w" points="690,1434 690,1442"/>
+<line class="w" x1="678" y1="1442" x2="702" y2="1442"/>
+<line class="w" x1="682" y1="1447" x2="698" y2="1447"/>
+<line class="w" x1="686" y1="1452" x2="694" y2="1452"/>
+<polyline class="w" points="780,1384 780,1374"/>
+<line class="plate" x1="770" y1="1374" x2="790" y2="1374"/>
+<text class="net" x="780" y="1368" text-anchor="middle" xml:space="preserve">24V</text>
+<text class="s" x="796" y="1388" text-anchor="start" xml:space="preserve">to pin 3 of J17 and J18</text>
+<text class="s" x="960" y="1010" text-anchor="start" xml:space="preserve">R13 and R14: 150 Ω turns a 4-20 mA loop</text>
+<text class="s" x="960" y="1028" text-anchor="start" xml:space="preserve">into 0.6 to 3.0 V at the ADC input.</text>
+<text class="s" x="960" y="1046" text-anchor="start" xml:space="preserve">R15 and R16 (4.7 kΩ) hold the current into</text>
+<text class="s" x="960" y="1064" text-anchor="start" xml:space="preserve">the ADS1115's input diodes to about 4.4 mA</text>
+<text class="s" x="960" y="1082" text-anchor="start" xml:space="preserve">if 24 V is put on IN with no shunt fitted</text>
+<text class="s" x="960" y="1100" text-anchor="start" xml:space="preserve">(the chip allows 10 mA).</text>
+<text class="s" x="960" y="1118" text-anchor="start" xml:space="preserve">U2 gives 83 mA in all (2 W) and survives</text>
+<text class="s" x="960" y="1136" text-anchor="start" xml:space="preserve">a short circuit.</text>
+<text class="s" x="960" y="1154" text-anchor="start" xml:space="preserve">U2's 0V is tied to GND: the sensors share</text>
+<text class="s" x="960" y="1172" text-anchor="start" xml:space="preserve">the board's ground (not isolated).</text>
 </svg>

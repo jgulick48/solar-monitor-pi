@@ -9,10 +9,18 @@ fails when schematic.svg is out of date or disagrees with build_board.py on the 
 import os
 from xml.sax.saxutils import escape
 
-W, H = 1280, 880
+W, H = 1280, 1520
 # probe ports as in build_board.py (PORTS and DIN_PORTS): J3..J10, R1..R8
 PORTS = [("P1", "GPIO33"), ("P2", "GPIO27"), ("P3", "GPIO23"), ("P4", "GPIO21"),
          ("P5", "GPIO32"), ("P6", "GPIO26"), ("P7", "GPIO22"), ("P8", "GPIO20")]
+# the analog option as in build_board.py (AIN_PORTS, ADS_PINS, SIP_PINS): the -ain boards only
+AIN_PORTS = [("A1", "J17", "R13", "R15", "C4", "AIN1", "ADC0", "A0"), ("A2", "J18", "R14", "R16", "C5", "AIN2", "ADC1", "A1")]
+ADS_PINS = ("3V3", "GND", "SCL_GPIO8", "SDA_GPIO7", "GND", "", "ADC0", "ADC1", "", "")
+ADS_NAMES = ("VDD", "GND", "SCL", "SDA", "ADDR", "ALRT", "A0", "A1", "A2", "A3")     # the module's pins, in order
+ADS_SHOWN = {"3V3": "3V3", "GND": "GND", "SCL_GPIO8": "GPIO8  SCL", "SDA_GPIO7": "GPIO7  SDA", "": "not connected",
+             "ADC0": "ADC0  (port A1)", "ADC1": "ADC1  (port A2)"}
+SIP_PINS = (("1", 0.0, "5V"), ("2", 2.54, "GND"), ("4", 7.62, "GND"), ("6", 12.7, "24V"))
+SIP_NAMES = {"1": "Vin", "2": "GND", "4": "0V", "6": "+Vo"}
 
 
 class Drawing:
@@ -85,6 +93,17 @@ class Drawing:
         if note:
             self.text(x + 14, y + 20, note, cls="s")
 
+    def socket(self, x, y, title, pins):
+        """The ADS1115 module's socket: like connector(), but its pins come in from the left. pins: (name, net)."""
+        self.text(x, y - 8, title, cls="net")
+        self.add(f'<rect class="sym" x="{x:g}" y="{y:g}" width="30" height="{24 * len(pins):g}"/>')
+        for i, (name, net) in enumerate(pins):
+            py = y + 12 + 24 * i
+            self.text(x + 15, py + 4, str(i + 1), anchor="middle")
+            self.wire((x - 28, py), (x, py))
+            self.text(x + 38, py + 4, name, cls="s")
+            self.text(x + 92, py + 4, net)
+
     def connector(self, x, y, title, pins):
         """A pin header: a box with one row per pin, each with its number and the net it carries."""
         self.text(x, y - 8, title, cls="net")
@@ -114,8 +133,9 @@ def build():
           "</style>")
     d.add(f'<rect x="0" y="0" width="{W}" height="{H}" fill="#fff"/>')
     d.text(40, 40, "Carrier board for the boiler probes: circuit", cls="title")
-    d.text(40, 62, "The same circuit on all four boards (box and DIN rail, through-hole and SMD). "
-                   "Drawn by schematic.py; the nets are those in build_board.py.", cls="s")
+    d.text(40, 62, "The same circuit on the four standard boards (box and DIN rail, through-hole and SMD); the analog "
+                   "inputs at the bottom are only on the -ain boards. The nets are those in build_board.py.", cls="s")
+
 
     # ---- the call for heat: 24 VAC in, isolated by an AC-input optocoupler
     d.text(40, 100, "Call for heat (HEAT, J11): 24 VAC in, isolated", cls="h")
@@ -223,8 +243,83 @@ def build():
             "J1, J2: two 1×20 sockets for the Waveshare",
             "ESP32-P4-ETH. The ESP board supplies 3V3 and GND",
             "and carries every GPIO named on this page.",
-            "The carrier has no power supply of its own.")):
+            "The standard carrier has no power supply of its own.")):
         d.text(930, 730 + 18 * i, line, cls="s")
+    d.add(f'<line class="rule" x1="40" y1="896" x2="{W - 40}" y2="896"/>')
+
+    # ---- the analog option: only on the "-ain" boards (dashed outline)
+    d.add(f'<rect class="box" x="30" y="912" width="{W - 60}" height="{H - 912 - 20}"/>')
+    d.text(40, 940, "Analog inputs A1 and A2 (J17, J18): only on the -ain boards", cls="h")
+    d.text(40, 960, "tht-ain, smd-ain, din-tht-ain, din-smd-ain and the same four with -508. "
+                    "The other boards have none of this: no J17 to J19, no U2.", cls="s")
+    d.text(40, 992, f"{'Port':<6}{'Block':<7}{'Shunt':<7}{'Series':<8}{'Cap':<6}ADS1115 pin", cls="m")
+    for i, (name, block, shunt, series, cap, _net, _adc, pin) in enumerate(AIN_PORTS):
+        d.text(40, 1010 + 18 * i, f"{name:<6}{block:<7}{shunt:<7}{series:<8}{cap:<6}{pin}", cls="m")
+    d.text(40, 1058, "Port A1 shown; A2 is the same, with the parts in the table.", cls="s")
+    # A1: J17 pin 3 (24), pin 2 (IN), pin 1 (G)
+    y24, yin, yg = 1106, 1156, 1206
+    for y, name in ((y24, "J17 pin 3  24"), (yin, "J17 pin 2  IN"), (yg, "J17 pin 1  G")):
+        d.terminal(150, y)
+        d.text(138, y + 4, name, anchor="end")
+    d.wire((154, y24), (330, y24))
+    d.pwr(330, y24, "24V")
+    d.wire((154, yin), (420, yin))
+    d.dot(250, yin)
+    d.resistor_v(250, yin, yg, "R13  150 Ω 0.1 %")
+    d.dot(250, yg)
+    d.wire((154, yg), (250, yg))
+    d.gnd(250, yg)
+    d.text(278, yg - 4, "Fit R13 for a 4-20 mA sensor;", cls="s")
+    d.text(278, yg + 12, "leave it out for a 0-3.3 V one.", cls="s")
+    d.resistor_h(330, 420, yin, "R15  4.7 kΩ")
+    d.wire((420, yin), (672, yin))
+    d.dot(540, yin)
+    d.cap_v(540, yin, yg, "C4  100 nF")
+    d.gnd(540, yg)
+    d.text(600, yin - 10, "ADC0", cls="net", anchor="middle")
+    d.socket(700, 1000, "J19  ADS1115 module", [(ADS_NAMES[i], ADS_SHOWN[n]) for i, n in enumerate(ADS_PINS)])
+    d.text(700, 1262, "The module shares the OLED's I²C bus, at address 0x48 (ADDR to GND),", cls="s")
+    d.text(700, 1280, "and has its own 10 kΩ pull-ups. A2's wire arrives at pin 8.", cls="s")
+
+    # ---- the 24 V supply for the sensors
+    d.text(40, 1318, "24 V for the sensors: from the ESP board's 5 V", cls="h")
+    d.text(40, 1378, "ESP board header pin 40", cls="net")
+    d.text(40, 1398, "(PoE module's 5 V, or USB's)", cls="s")
+    d.wire((224, 1384), (390, 1384))
+    d.dot(250, 1384)
+    d.cap_v(250, 1384, 1434, "C6  10 µF")
+    d.gnd(250, 1434)
+    d.text(300, 1374, "5V", cls="net", anchor="middle")
+    d.add('<rect class="box" x="390" y="1354" width="170" height="100"/>')
+    d.text(475, 1346, "U2  B0524S-2WR3", cls="net", anchor="middle")
+    d.text(475, 1472, "5 V to 24 V, 2 W; 0V is tied to GND: not isolated", cls="s", anchor="middle")
+    for num, _dx, net in SIP_PINS:
+        left = num in ("1", "2")
+        y = 1384 if num in ("1", "6") else 1424
+        d.text(379 if left else 571, y - 6, num, anchor="end" if left else "start")
+        d.text(400 if left else 550, y + 4, SIP_NAMES[num], cls="s", anchor="start" if left else "end")
+    d.wire((390, 1424), (350, 1424))
+    d.gnd(350, 1424)
+    d.wire((560, 1424), (600, 1424))
+    d.gnd(600, 1424)
+    d.wire((560, 1384), (780, 1384))
+    d.dot(690, 1384)
+    d.cap_v(690, 1384, 1434, "C7  1 µF")
+    d.gnd(690, 1434)
+    d.pwr(780, 1384, "24V")
+    d.text(796, 1388, "to pin 3 of J17 and J18", cls="s")
+    for i, line in enumerate((
+            "R13 and R14: 150 Ω turns a 4-20 mA loop",
+            "into 0.6 to 3.0 V at the ADC input.",
+            "R15 and R16 (4.7 kΩ) hold the current into",
+            "the ADS1115's input diodes to about 4.4 mA",
+            "if 24 V is put on IN with no shunt fitted",
+            "(the chip allows 10 mA).",
+            "U2 gives 83 mA in all (2 W) and survives",
+            "a short circuit.",
+            "U2's 0V is tied to GND: the sensors share",
+            "the board's ground (not isolated).")):
+        d.text(960, 1010 + 18 * i, line, cls="s")
     d.add("</svg>")
     return "\n".join(d.out) + "\n"
 

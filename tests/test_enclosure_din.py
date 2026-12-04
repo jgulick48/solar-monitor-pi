@@ -111,5 +111,90 @@ class DinCaseFitsDinCarrier(unittest.TestCase):
                 self.assertFalse(ax0 < nx1 and nx0 < ax1 and ay0 < ny1 and ny0 < ay1, ((ax0, ay0, ax1, ay1), (nx0, ny0)))
 
 
+class AnalogOption(unittest.TestCase):
+    """The case's `ain` option against the board's ANALOG option (DIN_AIN_DX, DIN_AIN_PORTS, and the rule that holes
+    and notches right of x = 100 move out by DIN_AIN_DX)."""
+
+    def setUp(self):
+        self.c = board()
+        with open(os.path.join(ROOT, "enclosure", "boiler-probes-din.scad")) as f:
+            self.src = f.read()
+
+    def test_off_by_default_and_same_shift_as_the_board(self):
+        self.assertRegex(self.src, r"(?m)^ain = false;")
+        self.assertEqual(scad("ain_dx"), self.c["DIN_AIN_DX"])
+        self.assertRegex(self.src, r"(?m)^shift = ain \? ain_dx : 0;")
+        self.assertRegex(self.src, r"(?m)^car_len = car_l \+ shift;")
+
+    def test_new_ports_at_the_boards_x(self):
+        ports = {n: (s, x) for n, s, x, _g in self.c["DIN_AIN_PORTS"]}
+        self.assertEqual(ports["A1"][0], "top")
+        self.assertEqual(ports["A2"][0], "bottom")
+        self.assertEqual(scad("ain_top_x"), ports["A1"][1])
+        self.assertEqual(scad("ain_bottom_x"), ports["A2"][1])
+        # one window each, in the wall on the port's side, and its label
+        self.assertRegex(self.src, r"(?m)^top_x = ain \? concat\(port_top_x, \[ain_top_x\]\) : port_top_x;")
+        self.assertRegex(self.src, r"(?m)^bottom_x = ain \? concat\(port_bottom_x, \[heat_x, ain_bottom_x\]\) : ")
+        self.assertIn("for (x = top_x) translate([bx(x) - term_w / 2 - term_win, out_w - wall - 1", self.src)
+        self.assertIn("for (x = bottom_x) translate([bx(x) - term_w / 2 - term_win, -1", self.src)
+        self.assertRegex(self.src, r'front_text\("A1", bx\(ain_top_x\), out_w - ')
+        self.assertRegex(self.src, r'front_text\("A2", bx\(ain_bottom_x\), ')
+
+    def test_moved_standoffs_and_pillars_follow_the_board(self):
+        """The case applies the board's rule (x > 100 moves by DIN_AIN_DX) to the same constants."""
+        self.assertRegex(self.src, r"(?m)^function mv\(x\) = x > 100 \? x \+ shift : x;")
+        dx = self.c["DIN_AIN_DX"]
+        mv = lambda x: x + dx if x > 100 else x
+        # standoffs = the board's moved holes
+        holes = sorted([mv(x), y] for x, y in scad("car_holes"))
+        self.assertEqual(holes, sorted([x + (dx if x > 100 else 0), y] for x, y in self.c["DIN_HOLES"]))
+        self.assertEqual(sum(h[0] > 100 + 1e-9 for h in holes), 2)
+        self.assertRegex(self.src, r"use_holes = \[for \(h = car_holes\) \[mv\(h\[0\]\), h\[1\]\]\];")
+        # pillars = 0.5 mm inside the board's moved notches, running on into the new right wall
+        notches = sorted((mv(x0), y0, mv(x1), y1) for x0, y0, x1, y1 in self.c["DIN_NOTCHES"])
+        pillars = sorted((mv(x0), y0, mv(x1), y1) for x0, y0, x1, y1 in scad("pillars"))
+        W = self.c["DIN_W"] + dx
+        self.assertEqual(W, 127.5)
+        for (nx0, ny0, nx1, ny1), (px0, py0, px1, py1) in zip(notches, pillars):
+            if nx1 == W:                            # a right-hand notch: x0 moved, runs to the new edge
+                self.assertAlmostEqual(px0 - nx0, 0.5)
+                self.assertEqual(px1, W)
+            self.assertAlmostEqual(abs(py0 - ny0) if ny0 else py0, 0.5 if ny0 else 0)
+        self.assertEqual(sorted(mv(x) for x in scad("pillar_cover_x1"))[-2:], [W, W])
+        self.assertRegex(self.src, r"use_pillars = \[for \(p = pillars\) \[mv\(p\[0\]\), p\[1\], mv\(p\[2\]\), p\[3\]\]\];")
+        self.assertRegex(self.src, r"use_screws = \[for \(c = pillar_screw\) \[mv\(c\[0\]\), c\[1\]\]\];")
+        # the pillar screws stay inside their moved pillars
+        for (sx, sy), (px0, py0, px1, py1) in zip(sorted(scad("pillar_screw")), sorted(scad("pillars"))):
+            self.assertTrue(mv(px0) + 2 <= mv(sx) <= mv(px1) - 2, (sx, sy))
+
+    def test_defaults_unchanged(self):
+        """Without ain the plain names are the ones used: the old values are all still there."""
+        self.assertEqual((scad("car_l"), scad("car_w")), (111.5, 88.0))
+        self.assertEqual(scad("port_top_x"), [43, 59, 75, 91])
+        self.assertEqual(scad("port_bottom_x"), [39, 55, 71, 87])
+        self.assertEqual(scad("car_holes")[2:4], [[105.5, 8.0], [107.0, 37.5]])
+        self.assertEqual(scad("pillar_screw")[1:3], [[107.8, 24.0], [107.8, 50.5]])
+        self.assertIn("out_l = car_x0 + car_len + gap + wall;", self.src)
+
+    def test_new_parts_stay_off_the_cover_fittings(self):
+        """On the analog case the ADS1115 (board x 98.3-115.3, y 27.4-54.4, 14.6 mm up) and the DC-DC module (x
+        99.2-118.85, y 14.6-21.65) are clear of the OLED, WAKE button and the moved pillars, in plan."""
+        c = self.c
+        ox, oy = scad("oled_at")
+        ow, oh = scad("oled_pcb")
+        wx, wy = scad("wake_at")
+        wd = scad("wake_d")
+        ads = (98.3, 27.4, 98.3 + c["ADS_BOARD"][1], 27.4 + c["ADS_BOARD"][0])
+        sip = (99.2, 14.6, 99.2 + 19.65, 14.6 + 7.05)
+        fittings = [(ox - ow / 2, oy - oh / 2, ox + ow / 2, oy + oh / 2), (wx - wd / 2, wy - wd / 2, wx + wd / 2, wy + wd / 2)]
+        dx = c["DIN_AIN_DX"]
+        for x0, y0, x1, y1 in c["DIN_NOTCHES"]:
+            if x0 > 100:
+                fittings.append((x0 + dx, y0, x1 + dx, y1))
+        for ax0, ay0, ax1, ay1 in (ads, sip):
+            for bx0, by0, bx1, by1 in fittings:
+                self.assertFalse(ax0 < bx1 and bx0 < ax1 and ay0 < by1 and by0 < ay1, ((ax0, ay0), (bx0, by0)))
+
+
 if __name__ == "__main__":
     unittest.main()
