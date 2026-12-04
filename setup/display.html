@@ -451,9 +451,11 @@ async function tick(){
   for(const p of d.panels||[])if(p.note&&(p.level==="bad"||(mainPanel&&p.id===mainPanel.id)))notes.unshift({level:p.level||"",text:p.title+": "+p.note});
   for(const a of (d.weather&&d.weather.alerts)||[]){         // National Weather Service alerts
     const until=a.ends?new Date(a.ends):null;
+    // an alert about snow: when it is expected to start and how much (wx.py); once it is snowing, how much more
+    const snow=[a.snow_from&&"snow from "+a.snow_from,a.snow_amount&&a.snow_amount+(a.snowing?" more":"")].filter(Boolean).join(", ");
     notes.unshift({level:/Extreme|Severe/.test(a.severity)?"bad":"warn",
-      text:a.event+(a.snow_from?": snow from "+a.snow_from:"")+      // when the snow is expected to start (wx.py)
-        (until&&!isNaN(until)?(a.snow_from?", until ":" until ")+until.toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit"}):"")});
+      text:a.event+(snow?": "+snow:"")+
+        (until&&!isNaN(until)?(snow?", until ":" until ")+until.toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit"}):"")});
   }
   $("notes").innerHTML="";for(const a of notes){const e=document.createElement("div");e.className="note "+(a.level||"");e.textContent=a.text;$("notes").appendChild(e)}
   fitPanels();        // after the notes: they take height from the panel

@@ -9,7 +9,7 @@
     state/wx-alerts.json; outside the US the request just finds nothing.
 
 view() turns these into what the page shows. An alert about snow (a winter storm watch) also says when the snow is
-expected to start.
+expected to start and how much the forecast has falling (inches in US units, else cm).
 """
 import datetime as dt
 import json
@@ -75,7 +75,7 @@ def fetch_forecast(stack):
     q = {"latitude": site["latitude"], "longitude": site["longitude"], "timezone": "auto", "forecast_days": 7,
          "current": "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,"
                     "wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl",
-         "hourly": "temperature_2m,precipitation_probability,weather_code,is_day,wind_speed_10m,wind_gusts_10m,wind_direction_10m",
+         "hourly": "temperature_2m,precipitation_probability,weather_code,is_day,wind_speed_10m,wind_gusts_10m,wind_direction_10m,snowfall",
          "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,"
                   "wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,uv_index_max,sunrise,sunset"}
     if us(site):
@@ -224,35 +224,53 @@ def view(stack, site, now=None):
 
 
 def snow_start(alert, site, fc, now_ts):
-    """The alert, with "snow_from" ("Fri 9 PM") on one about snow that hasn't started: when the Weather Service
-    expects it (the alert's onset), else the first hour of snow in the forecast. Nothing once it is snowing."""
+    """The alert, with what the page adds to one about snow. "snow_from" ("Fri 9 PM") until it starts: when the
+    Weather Service expects it (the alert's onset), else the first hour of snow in the forecast. "snow_amount"
+    ("about 6 in"): the forecast's snowfall from now until the alert ends (the next 48 hours without an end)."""
     if not any(w in (alert.get("event") or "").lower() for w in SNOW_EVENTS):
         return alert
-    cur = fc.get("current") or {}
-    if cur.get("weather_code") in SNOW_CODES:
-        return alert
+    cur, h = fc.get("current") or {}, fc.get("hourly") or {}
+    cur_hour = (cur.get("time") or "")[:13]
+    ahead = [i for i, t in enumerate(h.get("time") or []) if t[:13] > cur_hour]
+    out = dict(alert)
     start = None
-    try:
-        onset = dt.datetime.fromisoformat(alert.get("onset") or "")
-        if onset.tzinfo and onset.timestamp() > now_ts:
+    if cur.get("weather_code") in SNOW_CODES:
+        out["snowing"] = True                            # the amount is then what is still to come
+    else:
+        onset = _iso(alert.get("onset"))
+        if onset and onset.timestamp() > now_ts:
             try:
                 onset = onset.astimezone(zoneinfo.ZoneInfo(site.get("time_zone") or ""))
             except (zoneinfo.ZoneInfoNotFoundError, ValueError, OSError):
                 pass                                     # the alert's own offset is the site's local time
             start = onset
+        if start is None:                                # no onset, or it has passed and the snow hasn't come
+            codes = h.get("weather_code") or []
+            first = next((i for i in ahead if i < len(codes) and codes[i] in SNOW_CODES), None)
+            start = None if first is None else dt.datetime.fromisoformat(h["time"][first])
+    if start is not None:
+        clock = ("%-I %p" if not start.minute else "%-I:%M %p") if h12(site) else "%H:%M"
+        out["snow_from"] = start.strftime("%a " + clock)
+    # each hour's figure is what falls in the hour before it; the forecast's times are the site's local ones
+    zone = dt.timezone(dt.timedelta(seconds=fc.get("utc_offset_seconds") or 0))
+    ends = _iso(alert.get("ends"))
+    until = ends.timestamp() if ends else now_ts + 48 * 3600
+    fall = h.get("snowfall") or []
+    total = sum(fall[i] or 0 for i in ahead
+                if i < len(fall) and dt.datetime.fromisoformat(h["time"][i]).replace(tzinfo=zone).timestamp() - 3600 < until)
+    unit = "in" if us(site) else "cm"
+    if total >= (0.1 if us(site) else 0.3):
+        out["snow_amount"] = f"under 1 {unit}" if total < 1 else f"about {round(total)} {unit}"
+    return out
+
+
+def _iso(s):
+    """A time with its offset (as the Weather Service gives them), or None."""
+    try:
+        d = dt.datetime.fromisoformat(s or "")
     except ValueError:
-        pass
-    if start is None:                                    # no onset, or it has passed and the snow hasn't come
-        h = fc.get("hourly") or {}
-        cur_hour = (cur.get("time") or "")[:13]
-        for t, c in zip(h.get("time") or [], h.get("weather_code") or []):
-            if t[:13] > cur_hour and c in SNOW_CODES:
-                start = dt.datetime.fromisoformat(t)
-                break
-    if start is None:
-        return alert
-    clock = ("%-I %p" if not start.minute else "%-I:%M %p") if h12(site) else "%H:%M"
-    return {**alert, "snow_from": start.strftime("%a " + clock)}
+        return None
+    return d if d.tzinfo else None
 
 
 def _r(d, k, i):
