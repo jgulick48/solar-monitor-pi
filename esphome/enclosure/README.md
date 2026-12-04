@@ -25,6 +25,11 @@ buttons and the PoE module. They're in OpenSCAD's preview only, never in the STL
 ## How it fits together
 
 - **Carrier board:** sits on four M3 standoffs (5 mm, for the through-hole pins underneath).
+- **Sensor lead:** a slot 6 mm wide and 4 mm deep in the base's RJ45 end wall, open at the top and marked SENS on
+  the cover above it, lets out the lead of a temperature and humidity sensor on the carrier's SENS header (J22),
+  which is just inside. Lay the lead in before fitting the cover, which closes the slot; it takes four jumper wires
+  side by side or a round cable up to 4 mm. Leave it empty if there is no sensor (set `sens = false` and render
+  again for a case without it).
 - **ESP32 board:** plugs into the carrier's sockets 11 mm above it. Its **RJ45 jack's front is flush with the
   outside** of the end wall, so the latch can be pressed to unplug it: the board's end sits in the base's slot, and
   the cover's end wall fits around the jack.
@@ -76,6 +81,9 @@ modules), 93.4 mm high, 45.2 mm deep, plus 5.5 mm behind for the rail.
 
 - **Parts:** `din-base.stl` (the back), `din-cover.stl` (walls and front), `din-cover-text.stl` (the lettering, for a
   second colour), `din-hook.stl` (print two), `din-latch.stl` and `din-latch-guide.stl`.
+- **Sensor lead:** the same 6 × 4 mm slot is in the top wall, right of P4's window (right of A1's on the analog
+  case), marked SENS on the front, for the lead from the carrier's SENS header (J22). The sides stay closed, so
+  other modules can still sit against the case.
 - **Analog option:** for the DIN carrier built with the analog option (the `din-*-ain` boards, 127.5 mm long, with
   ports A1 on top and A2 on the bottom, an ADS1115 module and the DC-DC module), print the base and cover whose
   names have `-ain`: `din-base-ain.stl` (or `din-base-ain-508.stl` for 5.08 mm blocks), `din-cover-ain.stl` and, for
