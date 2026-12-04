@@ -77,7 +77,7 @@ class AnalogOption(unittest.TestCase):
         return ast.literal_eval(re.search(rf"^{name} = (.+?)(?:\s+#.*)?$", self.board, re.M).group(1))
 
     def test_every_part_is_named(self):
-        for ref in ["J17", "J18", "J19", "U2"] + ["J20", "J21"] + [f"R{i}" for i in range(13, 19)] + [f"C{i}" for i in range(4, 8)]:
+        for ref in ["J17", "J18", "J19", "U2"] + ["J20", "J21"] + [f"R{i}" for i in range(13, 19)] + [f"C{i}" for i in range(4, 8)] + ["D1", "D2", "D3"]:
             self.assertRegex(self.texts, rf"\b{ref}\b", ref)
         self.assertIn("only on the -ain boards", self.texts)
 
@@ -132,6 +132,21 @@ class AnalogOption(unittest.TestCase):
             self.assertIn(text, self.texts)
         self.assertNotIn("Fit R13", self.texts)
         self.assertEqual(self.constant("ADS_PINS")[6:8], ("ADC0", "ADC1"))
+
+    def test_surge_diodes(self):
+        """A TVS to ground from each input and from the 24 V: cathode (pad 1) on the line. It stands off more than
+        the unregulated 24 V, and what it clamps to stays under the ADS1115's 10 mA through the 4.7k."""
+        board = self.board
+        self.assertEqual(board.count('for ref, net in (("D1", ports[0][3]), ("D2", ports[1][3]), ("D3", "24V")):'), 1)
+        self.assertEqual(board.count('nets = {"1": net, "2": "GND"}'), 1)
+        self.assertEqual(board.count('"Diode_SMD", "D_SMA", ref, "SMAJ28A", x, y, rot, nets, lcsc="C840756"'), 1)
+        self.assertIn('"D_DO-41_SOD81_P7.62mm_Horizontal", ref, "P4KE33A"', board)
+        for ref in ("D1", "D2", "D3"):          # placed on both layouts; on the box, apart for THT and SMD
+            self.assertEqual(board.count(f'"{ref}": ('), 3, ref)
+        clamp, vdd, series = 45.4, 3.3, 4700     # SMAJ28A's clamping voltage (P4KE33A: 45.7 V)
+        self.assertLess((clamp - vdd - 0.3) / series, 0.010)
+        for text in ("SMAJ28A", "P4KE33A", "28 V stand-off", "works the same without them"):
+            self.assertIn(text, self.texts)
 
     def test_five_volts_comes_from_header_pin_40(self):
         """The 5 V pin is an empty slot of RESET_ROW, position 19 of J1's row (header pin 21 + 19 = 40)."""

@@ -165,7 +165,7 @@ only: the jacks, HEAT and the right-hand mounting holes move out with it, and ev
 cases have their own `-ain` parts in `../enclosure/` (`base-ain.stl`, `cover-ain.stl`, the `din-` ones; see its
 README): the standard case does not fit.
 
-On the SMD boards R15 to R18 and C4 to C7 are 0805 and assembled by the factory; the shunts R13 and R14, the jumpers
+On the SMD boards R15 to R18 and C4 to C7 are 0805 and the surge diodes D1 to D3 are SMA, all assembled by the factory; the shunts R13 and R14, the jumpers
 J20 and J21, U2 and J19 are through-hole on every variant, to be soldered by hand.
 
 **Range jumper.** Each input has a 1×3 pin header with a jumper cap (J20 for A1, J21 for A2). Pin 1 is marked "mA",
@@ -204,6 +204,20 @@ circuit; a 4-20 mA loop uses 20 mA at most. It is an isolated module, but its 0V
 shunt and the divider measure against the board's ground, so the supply is not isolated in use. C6 (10 µF, input) and C7 (1 µF,
 output) are the values its datasheet asks for.
 
+**Surge diodes.** D1 (A1's IN), D2 (A2's IN) and D3 (the 24 V at the ports) are 400 W TVS diodes to GND, for a sensor
+on a long cable (a tank's level sensor at the end of a buried Cat 6 run): they take what the cable picks up between
+its wires and the board's ground from lightning nearby. They are SMAJ28A on the SMD boards and P4KE33A (DO-41) on the
+through-hole ones: they stand off 28 V, above what U2 gives into a light load (it is unregulated, so more than 24 V)
+and above a shorted sensor putting all of it on IN, and they clamp near 45 V, which R15 and R16 turn into about 9 mA at
+the ADS1115 (it allows 10 mA). Fit them with the band (the cathode) as printed: on the pad away from GND. The diodes
+do nothing in normal use: **the board works the same with any of them left out**, without that protection. They do
+not replace a surge protector with an earth connection where a long outdoor cable enters the building: the carrier
+has no earth terminal, so a surge on the whole cable against earth is not theirs to stop.
+
+On the DIN boards D1 and D3 are below P4's pull-up and D2 is above port A2. On the box boards there is less room: on
+the through-hole ones D1 lies by A1's pins with D3 **standing on end** next to it (one leg bent back down, 3.81 mm
+apart) and D2 lies left of the module; on the SMD ones D2 is under the module and D1 and D3 are in a column left of it.
+
 **The ADS1115 module** is the common purple one, 27 × 17 mm, pin order VDD GND SCL SDA ADDR ALRT A0 A1 A2 A3, with its
 straight pin header soldered on the **underside** so it plugs into J19. It lies flat 11 mm above the carrier, over the
 input parts. The module has its own 10 kΩ I²C pull-ups, and ADDR is tied to GND on the carrier (address 0x48). Check
@@ -225,6 +239,7 @@ through-hole on the SMD boards too):
 | R13, R14 | 2 | 150 Ω, 0.1 %, ¼ W, axial | Shunts, always fitted; holes 7.62 mm apart (bend the legs to 7.62 mm) |
 | R15, R16 | 2 | 4.7 kΩ, ¼ W, axial (0805 on the SMD boards) | Series resistors to the ADS1115; on the through-hole boards bend the legs to 7.62 mm |
 | R17, R18 | 2 | 2.2 kΩ, ¼ W, axial (0805, LCSC C17520, on the SMD boards) | Dividers for the 10V setting; on the through-hole boards bend the legs to 7.62 mm |
+| D1, D2, D3 | 3 | P4KE33A, DO-41, one-way (SMAJ28A, SMA, LCSC C840756, on the SMD boards) | Surge diodes, optional; band as printed. Holes 7.62 mm apart; on the box board D3 stands on end, 3.81 mm |
 | C4, C5 | 2 | 100 nF ceramic, 5 mm lead spacing (0805 on the SMD boards) | Input filters |
 | C6 | 1 | 10 µF ceramic, 5 mm lead spacing (0805 on the SMD boards), ≥ 10 V | U2's input |
 | C7 | 1 | 1 µF ceramic, 5 mm lead spacing (0805 on the SMD boards), 50 V | U2's output |

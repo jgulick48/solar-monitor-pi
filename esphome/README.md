@@ -95,6 +95,11 @@ To turn them on, uncomment the `ads1115:` block under `i2c:` and the two `Analog
 `multiply: 3.136` filter to get its volts. With no cap, 0 to 3.3 V goes straight in. Change the unit and the points to the
 sensor's own range. Both sensors show up in Home Assistant by name, like the probes. They are not on the OLED.
 
+- **Sensor cables:** a 4-20 mA sensor can sit at the end of a long cable (Cat 6 works: one pair, + and return), because
+  the signal is a current. Outdoors, use cable made for it. The carrier's surge diodes (D1 to D3) take what the cable
+  picks up from lightning nearby; for a long buried or overhead run, add a 4-20 mA surge protector with an earth
+  terminal where the cable comes indoors.
+
 ## The display
 
 The OLED shows the readings a few at a time, changing every 4 seconds: P1–P4 by name, P5–P8, then the call for

@@ -9,7 +9,7 @@ fails when schematic.svg is out of date or disagrees with build_board.py on the 
 import os
 from xml.sax.saxutils import escape
 
-W, H = 1280, 1520
+W, H = 1280, 1570
 # probe ports as in build_board.py (PORTS and DIN_PORTS): J3..J10, R1..R8
 PORTS = [("P1", "GPIO33"), ("P2", "GPIO27"), ("P3", "GPIO23"), ("P4", "GPIO21"),
          ("P5", "GPIO32"), ("P6", "GPIO26"), ("P7", "GPIO22"), ("P8", "GPIO20")]
@@ -83,6 +83,14 @@ class Drawing:
         self.wire((x, c + 10), (x, y2))
         self.add(f'<polygon class="sym" points="{x - 10:g},{a:g} {x + 10:g},{a:g} {x:g},{k:g}"/>')
         self.add(f'<line class="plate" x1="{x - 10:g}" y1="{k:g}" x2="{x + 10:g}" y2="{k:g}"/>')
+
+    def tvs_v(self, x, y1, y2, label):
+        """A surge diode (TVS) between y1 (top, its cathode) and y2: led_v()'s diode with a zener's hooked bar."""
+        self.led_v(x, y1, y2, down=False)
+        k = (y1 + y2) / 2 - 10
+        self.wire((x - 10, k), (x - 10, k + 5))
+        self.wire((x + 10, k), (x + 10, k - 5))
+        self.text(x + 14, k + 14, label)
 
     def arrow_h(self, x1, x2, y):
         self.wire((x1, y), (x2 - 5, y))
@@ -270,6 +278,9 @@ def build():
     d.resistor_v(250, yin, yj, "R13  150 Ω 0.1 %")
     d.wire((154, yg), (200, yg))
     d.gnd(200, yg)
+    d.dot(200, yin)
+    d.tvs_v(200, yin, yg, "D1")
+    d.dot(200, yg)
     d.resistor_h(330, 420, yin, "R15  4.7 kΩ")
     d.wire((420, yin), (672, yin))
     d.dot(480, yin)
@@ -321,6 +332,9 @@ def build():
     d.dot(690, 1384)
     d.cap_v(690, 1384, 1434, "C7  1 µF")
     d.gnd(690, 1434)
+    d.dot(640, 1384)
+    d.tvs_v(640, 1384, 1434, "D3")
+    d.gnd(640, 1434)
     d.pwr(780, 1384, "24V")
     d.text(796, 1388, "to pin 3 of J17 and J18", cls="s")
     for i, line in enumerate((
@@ -342,6 +356,13 @@ def build():
             "U2's 0V is tied to GND: the sensors share",
             "the board's ground (not isolated).")):
         d.text(960, 1010 + 18 * i, line, cls="s")
+    for i, line in enumerate((
+            "Surge diodes D1 (A1's IN), D2 (A2's IN) and D3 (the 24 V at the ports), each to GND: for what a long cable "
+            "picks up from lightning nearby.",
+            "SMAJ28A on the SMD boards, P4KE33A on the through-hole ones: 400 W, 28 V stand-off (U2 gives more than 24 V "
+            "into a light load), clamping near 45 V,",
+            "which R15 and R16 turn into 9 mA at the ADS1115. The board works the same without them, unprotected.")):
+        d.text(40, 1506 + 18 * i, line, cls="s")
     d.add("</svg>")
     return "\n".join(d.out) + "\n"
 

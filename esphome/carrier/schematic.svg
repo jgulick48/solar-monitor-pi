@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1520" width="1280" height="1520" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1570" width="1280" height="1570" font-family="Helvetica, Arial, sans-serif">
 <title>Carrier board for the boiler probes: circuit diagram</title>
 <style>.w{fill:none;stroke:#111;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}.plate{stroke:#111;stroke-width:2.4;stroke-linecap:round}.sym{fill:#fff;stroke:#111;stroke-width:1.6;stroke-linejoin:round}.fill{fill:#111;stroke:none}.dot{fill:#111}.term{fill:#fff;stroke:#111;stroke-width:1.6}.box{fill:none;stroke:#555;stroke-width:1.2;stroke-dasharray:6 4}.rule{stroke:#bbb;stroke-width:1}.t{font-size:12.5px;fill:#111}.s{font-size:12px;fill:#444}.net{font-size:12.5px;font-weight:bold;fill:#111}.h{font-size:15px;font-weight:bold;fill:#111}.title{font-size:20px;font-weight:bold;fill:#111}.m{font-size:12.5px;fill:#111;font-family:DejaVu Sans Mono, Menlo, Consolas, monospace}</style>
-<rect x="0" y="0" width="1280" height="1520" fill="#fff"/>
+<rect x="0" y="0" width="1280" height="1570" fill="#fff"/>
 <text class="title" x="40" y="40" text-anchor="start" xml:space="preserve">Carrier board for the boiler probes: circuit</text>
 <text class="s" x="40" y="62" text-anchor="start" xml:space="preserve">The same circuit on the four standard boards (box and DIN rail, through-hole and SMD); the analog inputs at the bottom are only on the -ain boards. The nets are those in build_board.py.</text>
 <text class="h" x="40" y="100" text-anchor="start" xml:space="preserve">Call for heat (HEAT, J11): 24 VAC in, isolated</text>
@@ -207,7 +207,7 @@
 <text class="s" x="930" y="766" text-anchor="start" xml:space="preserve">and carries every GPIO named on this page.</text>
 <text class="s" x="930" y="784" text-anchor="start" xml:space="preserve">The standard carrier has no power supply of its own.</text>
 <line class="rule" x1="40" y1="896" x2="1240" y2="896"/>
-<rect class="box" x="30" y="912" width="1220" height="588"/>
+<rect class="box" x="30" y="912" width="1220" height="638"/>
 <text class="h" x="40" y="940" text-anchor="start" xml:space="preserve">Analog inputs A1 and A2 (J17, J18): only on the -ain boards</text>
 <text class="s" x="40" y="960" text-anchor="start" xml:space="preserve">tht-ain, smd-ain, din-tht-ain, din-smd-ain and the same four with -508. The other boards have none of this: no J17 to J19, no U2.</text>
 <text class="m" x="40" y="992" text-anchor="start" xml:space="preserve">Port  Block  Shunt  Series  Divider  Cap   Jumper  ADS1115 pin</text>
@@ -233,6 +233,15 @@
 <line class="w" x1="188" y1="1214" x2="212" y2="1214"/>
 <line class="w" x1="192" y1="1219" x2="208" y2="1219"/>
 <line class="w" x1="196" y1="1224" x2="204" y2="1224"/>
+<circle class="dot" cx="200" cy="1156" r="3.2"/>
+<polyline class="w" points="200,1156 200,1171"/>
+<polyline class="w" points="200,1191 200,1206"/>
+<polygon class="sym" points="190,1191 210,1191 200,1171"/>
+<line class="plate" x1="190" y1="1171" x2="210" y2="1171"/>
+<polyline class="w" points="190,1171 190,1176"/>
+<polyline class="w" points="210,1171 210,1166"/>
+<text class="t" x="214" y="1185" text-anchor="start" xml:space="preserve">D1</text>
+<circle class="dot" cx="200" cy="1206" r="3.2"/>
 <polyline class="w" points="330,1156 357,1156 360,1150 366,1162 372,1150 378,1162 384,1150 390,1162 393,1156 420,1156"/>
 <text class="t" x="375" y="1142" text-anchor="middle" xml:space="preserve">R15  4.7 kΩ</text>
 <polyline class="w" points="420,1156 672,1156"/>
@@ -358,6 +367,18 @@
 <line class="w" x1="678" y1="1442" x2="702" y2="1442"/>
 <line class="w" x1="682" y1="1447" x2="698" y2="1447"/>
 <line class="w" x1="686" y1="1452" x2="694" y2="1452"/>
+<circle class="dot" cx="640" cy="1384" r="3.2"/>
+<polyline class="w" points="640,1384 640,1399"/>
+<polyline class="w" points="640,1419 640,1434"/>
+<polygon class="sym" points="630,1419 650,1419 640,1399"/>
+<line class="plate" x1="630" y1="1399" x2="650" y2="1399"/>
+<polyline class="w" points="630,1399 630,1404"/>
+<polyline class="w" points="650,1399 650,1394"/>
+<text class="t" x="654" y="1413" text-anchor="start" xml:space="preserve">D3</text>
+<polyline class="w" points="640,1434 640,1442"/>
+<line class="w" x1="628" y1="1442" x2="652" y2="1442"/>
+<line class="w" x1="632" y1="1447" x2="648" y2="1447"/>
+<line class="w" x1="636" y1="1452" x2="644" y2="1452"/>
 <polyline class="w" points="780,1384 780,1374"/>
 <line class="plate" x1="770" y1="1374" x2="790" y2="1374"/>
 <text class="net" x="780" y="1368" text-anchor="middle" xml:space="preserve">24V</text>
@@ -379,4 +400,7 @@
 <text class="s" x="960" y="1262" text-anchor="start" xml:space="preserve">a short circuit.</text>
 <text class="s" x="960" y="1280" text-anchor="start" xml:space="preserve">U2's 0V is tied to GND: the sensors share</text>
 <text class="s" x="960" y="1298" text-anchor="start" xml:space="preserve">the board's ground (not isolated).</text>
+<text class="s" x="40" y="1506" text-anchor="start" xml:space="preserve">Surge diodes D1 (A1's IN), D2 (A2's IN) and D3 (the 24 V at the ports), each to GND: for what a long cable picks up from lightning nearby.</text>
+<text class="s" x="40" y="1524" text-anchor="start" xml:space="preserve">SMAJ28A on the SMD boards, P4KE33A on the through-hole ones: 400 W, 28 V stand-off (U2 gives more than 24 V into a light load), clamping near 45 V,</text>
+<text class="s" x="40" y="1542" text-anchor="start" xml:space="preserve">which R15 and R16 turn into 9 mA at the ADS1115. The board works the same without them, unprotected.</text>
 </svg>

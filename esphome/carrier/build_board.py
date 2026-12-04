@@ -116,6 +116,10 @@ BOX_JACKS = (("J12", "CT1", 19.0, "CT1_GPIO16"), ("J16", "CT2", 32.0, "CT2_GPIO1
 #   U2: Mornsun B0524S-2WR3 (or the same SIP from another maker): 19.65 x 7.05 x 10.16 mm, pins on a 2.54 mm grid
 #     at positions 1 Vin, 2 GND, 4 0V, 6 +Vo; 24 V at up to 83 mA, short-circuit proof. Its 0V is tied to GND (the
 #     shunts measure against the board's ground). C6 10 uF on its input, C7 1 uF on its output, as its datasheet asks.
+#   D1, D2, D3: surge diodes (TVS, 400 W, one-way) to ground from A1's IN, A2's IN and the 24 V at the ports, for
+#     what a long cable picks up from lightning nearby: SMAJ28A (SMD) or P4KE33A (through-hole, DO-41). They stand
+#     off 28 V: U2 is unregulated and gives more than 24 V into a light load, and a shorted sensor puts all of it
+#     on IN. They clamp at about 45 V, which the 4.7k turns into 9 mA at the ADS1115's input diodes.
 #   5 V: the ESP board's header pin 40 (VCC1_5V: the PoE module's 5 V, or USB's), RESET_ROW position 19.
 ANALOG = False
 AIN_DX = 18.0                  # box: 100 -> 118 mm
@@ -380,6 +384,31 @@ class Board:
         self.ref_inside(fp)
         return fp
 
+    def tvs(self, ref, x, y, rot, net, upright=False, ref_d=None):
+        """A surge diode from `net` to ground, its cathode (pad 1) at (x, y), toward +x (rot 0), down (-90) or -x
+        (180). upright: a through-hole one standing on end, where there is no room for it lying down. ref_d: where
+        its name goes, from pad 1 (default: inside a through-hole part's outline)."""
+        nets = {"1": net, "2": "GND"}
+        if self.variant != "tht":
+            fp = self.add("Diode_SMD", "D_SMA", ref, "SMAJ28A", x, y, rot, nets, lcsc="C840756")
+        else:
+            fp = self.add("Diode_THT", "D_DO-41_SOD81_P3.81mm_Vertical_KathodeUp" if upright else
+                          "D_DO-41_SOD81_P7.62mm_Horizontal", ref, "P4KE33A", x, y, rot, nets)
+            for g in list(fp.GraphicalItems()):     # the library's own "K" beside pad 1: the band shows it already
+                if g.GetClass() == "PCB_TEXT" and g.GetLayer() == pcbnew.F_SilkS:
+                    fp.Remove(g)
+                elif upright and g.GetLayer() == pcbnew.F_SilkS and g.GetShape() == pcbnew.SHAPE_T_CIRCLE:
+                    g.SetRadius(MM(1.4))            # the library draws it 1.75 mm: into U2's outline and the pin letters
+            if not ref_d:
+                self.ref_inside(fp)
+        if ref_d:
+            t = fp.Reference()
+            t.SetPosition(pt(x + ref_d[0], y + ref_d[1]))
+            t.SetTextSize(pcbnew.VECTOR2I(MM(0.8), MM(0.8)))
+            t.SetTextThickness(MM(0.12))
+            t.SetTextAngleDegrees(0)
+        return fp
+
     def range_jumper(self, ref, name, x, y, rot, labels_d, name_d, nets):
         """An input's range jumper, pin 1 ("mA") at (x, y): pins along +y (rot 0) or +x (rot 90). labels_d: the
         labels' offset from their pins; None: past the row's two ends."""
@@ -461,7 +490,8 @@ class Board:
     def analog(self, ports, edge_in, sip, ads, ads_rot, label_d, name_at, parts, smd_ref=None):
         """The analog option's parts. ports: (name, side, centre, net); edge_in: side -> (pad 1 offset along the
         edge, the pin row's place across it, the terminal's side, the port text's place, the pin labels' offset);
-        parts: ref -> (x, y) of pad 1 (the jumpers J20, J21: x, y, rot, the pin labels' offset, the name's offset);
+        parts: ref -> (x, y) of pad 1 (the jumpers J20, J21: x, y, rot, the pin labels' offset, the name's offset;
+        the surge diodes D1 to D3: tvs()'s arguments after the name);
         smd_ref: where an SMD part's name goes, from its pad 1 (default: above it)."""
         for i, (name, side, c, net) in enumerate(ports):
             d1, row, tside, ty, ly = edge_in[side]
@@ -481,6 +511,9 @@ class Board:
         for ref, value, net, lcsc in (("C6", "10uF", "5V", "C15850"), ("C7", "1uF", "24V", "C28323")):
             cx, cy, *crot = parts[ref]
             self.capacitor(ref, value, cx, cy, net, "GND", rot=crot[0] if crot else 0, lcsc=lcsc)
+        for ref, net in (("D1", ports[0][3]), ("D2", ports[1][3]), ("D3", "24V")):
+            dx, dy, drot, *more = parts[ref]
+            self.tvs(ref, dx, dy, drot, net, *more)
         self.sip_dcdc("U2", *sip)
         self.ads_socket(ads[0], ads[1], ads_rot, label_d, name_at)
         if RESET_ROW[AIN_5V_PIN]:
@@ -610,7 +643,12 @@ class Board:
                         DIN_SIP, DIN_ADS, 180, (2.5, 0), (112.0, 41.0, 90, pcbnew.F_SilkS),
                         # the jumpers stand left of the module, in the open: they can be moved with it in place
                         {"J20": (95.5, 29.5, 0, (-2.9, 0), (0, -2.3)), "J21": (95.5, 41.5, 0, (-2.9, 0), (0, -2.3)),
-                         "R13": (101.2, 27.5), "R14": (101.2, 40.5), "C6": (101.0, 24.3), **(
+                         "R13": (101.2, 27.5), "R14": (101.2, 40.5), "C6": (101.0, 24.3),
+                         # the surge diodes: A1's and the 24 V's below P4's pull-up, A2's above its port (clear of the
+                         # way down past the notch for the 24 V and A2's tracks)
+                         "D1": (94.1, 20.0, 180, False, None if tht else (-6.4, 0)),
+                         "D3": (94.1, 23.9, 180, False, None if tht else (-6.4, 0)),
+                         "D2": (117.0, 63.0, 180, False, None if tht else (-6.4, 0)), **(
                             {"R15": (101.2, 30.5), "R17": (101.2, 33.5), "C4": (102.5, 36.5),
                              "R16": (101.2, 43.5), "R18": (101.2, 46.5), "C5": (102.5, 49.5),
                              "C7": (109.0, 24.3)} if tht else
@@ -735,18 +773,23 @@ class Board:
             # the module lies over x 78.4-105.4, y 15.3-32.3 (and the jacks' backs), the inputs' parts under it; U2
             # and its capacitors are in front of it
             self.analog(AIN_PORTS,
-                        {"front": (-TERM_PITCH, H - TERM_IN, "front", 57.2, -3.4),
+                        {"front": (-TERM_PITCH, H - TERM_IN, "front", 57.2, -3.2),     # A1's letters: clear of D1 and D3
                          "back": (TERM_PITCH, TERM_IN, "back", 2.6, 3.4)},
                         BOX_SIP, BOX_ADS, 90, (0, 2.0), (92.0, 33.3, 0, pcbnew.B_SilkS),
                         # under the module: two columns of parts, A2's jumper at the back left and A1's on the right
                         {"J21": (80.65, 16.9, 90, (0, -2.1), (-2.2, 0)), "J20": (101.9, 18.0, 0, None, (2.6, 2.54)),
                          "R14": (90.45, 15.5), "R13": (80.65, 23.2), **(
-                            {"R16": (90.45, 18.5), "R18": (90.45, 21.5), "R15": (90.45, 24.5), "R17": (90.45, 27.5),
+                            # the surge diodes: A1's and the 24 V's (on end) by A1's pins, A2's left of the module
+                            {"D1": (95.3, 44.55, 180), "D3": (102.3, 44.55, 180, True, (2.3, 0)), "D2": (76.1, 19.5, -90),
+                             "R16": (90.45, 18.5), "R18": (90.45, 21.5), "R15": (90.45, 24.5), "R17": (90.45, 27.5),
                              "C5": (81.9, 20.2), "C4": (81.9, 26.2),
                              "C6": (81.5, 41.0, 90), "C7": (107.0, 40.6)} if tht else
-                            {"R16": (90.5, 18.5), "R18": (90.5, 21.5), "R15": (90.5, 24.5), "R17": (90.5, 27.5),
+                            # A2's under the module, A1's and the 24 V's in a column left of it
+                            {"D2": (98.3, 18.6, -90, False, (0, 6.4)), "D3": (76.6, 25.0, -90, False, (0, -2.4)),
+                             "D1": (76.6, 33.6, -90, False, (0, -2.4)),
+                             "R16": (90.5, 18.5), "R18": (90.5, 21.5), "R15": (90.5, 24.5), "R17": (90.5, 27.5),
                              "C5": (81.5, 20.2), "C4": (81.5, 26.2),
-                             "C6": (88.0, 45.3), "C7": (92.0, 45.3)})}, smd_ref=(5.0, 0))
+                             "C6": (88.0, 45.3), "C7": (92.0, 45.3)})}, smd_ref=(4.3, 0))
         for i, (x, y) in enumerate(box_holes()):
             self.add("MountingHole", "MountingHole_3.2mm_M3", f"H{i + 1}", "M3", x, y).Reference().SetVisible(False)
         self.text("Boiler probe carrier  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v3  " + TERM_NAME + " mm"
