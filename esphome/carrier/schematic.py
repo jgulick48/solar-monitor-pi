@@ -14,7 +14,8 @@ W, H = 1280, 1520
 PORTS = [("P1", "GPIO33"), ("P2", "GPIO27"), ("P3", "GPIO23"), ("P4", "GPIO21"),
          ("P5", "GPIO32"), ("P6", "GPIO26"), ("P7", "GPIO22"), ("P8", "GPIO20")]
 # the analog option as in build_board.py (AIN_PORTS, ADS_PINS, SIP_PINS): the -ain boards only
-AIN_PORTS = [("A1", "J17", "R13", "R15", "C4", "AIN1", "ADC0", "A0"), ("A2", "J18", "R14", "R16", "C5", "AIN2", "ADC1", "A1")]
+AIN_PORTS = [("A1", "J17", "R13", "R15", "R17", "C4", "J20", "AIN1", "ADC0", "A0"),
+             ("A2", "J18", "R14", "R16", "R18", "C5", "J21", "AIN2", "ADC1", "A1")]
 ADS_PINS = ("3V3", "GND", "SCL_GPIO8", "SDA_GPIO7", "GND", "", "ADC0", "ADC1", "", "")
 ADS_NAMES = ("VDD", "GND", "SCL", "SDA", "ADDR", "ALRT", "A0", "A1", "A2", "A3")     # the module's pins, in order
 ADS_SHOWN = {"3V3": "3V3", "GND": "GND", "SCL_GPIO8": "GPIO8  SCL", "SDA_GPIO7": "GPIO7  SDA", "": "not connected",
@@ -53,7 +54,8 @@ class Drawing:
         s = (y1 + y2) / 2 - 18
         zig = [(x + dx, s + dy) for dy, dx in ((0, 0), (3, -6), (9, 6), (15, -6), (21, 6), (27, -6), (33, 6), (36, 0))]
         self.wire((x, y1), *zig, (x, y2))
-        self.text(x + 14, (y1 + y2) / 2 + 4, label)
+        if label:
+            self.text(x + 14, (y1 + y2) / 2 + 4, label)
 
     def cap_v(self, x, y1, y2, label):
         c = (y1 + y2) / 2
@@ -252,12 +254,12 @@ def build():
     d.text(40, 940, "Analog inputs A1 and A2 (J17, J18): only on the -ain boards", cls="h")
     d.text(40, 960, "tht-ain, smd-ain, din-tht-ain, din-smd-ain and the same four with -508. "
                     "The other boards have none of this: no J17 to J19, no U2.", cls="s")
-    d.text(40, 992, f"{'Port':<6}{'Block':<7}{'Shunt':<7}{'Series':<8}{'Cap':<6}ADS1115 pin", cls="m")
-    for i, (name, block, shunt, series, cap, _net, _adc, pin) in enumerate(AIN_PORTS):
-        d.text(40, 1010 + 18 * i, f"{name:<6}{block:<7}{shunt:<7}{series:<8}{cap:<6}{pin}", cls="m")
+    d.text(40, 992, f"{'Port':<6}{'Block':<7}{'Shunt':<7}{'Series':<8}{'Divider':<9}{'Cap':<6}{'Jumper':<8}ADS1115 pin", cls="m")
+    for i, (name, block, shunt, series, div, cap, jmp, _net, _adc, pin) in enumerate(AIN_PORTS):
+        d.text(40, 1010 + 18 * i, f"{name:<6}{block:<7}{shunt:<7}{series:<8}{div:<9}{cap:<6}{jmp:<8}{pin}", cls="m")
     d.text(40, 1058, "Port A1 shown; A2 is the same, with the parts in the table.", cls="s")
     # A1: J17 pin 3 (24), pin 2 (IN), pin 1 (G)
-    y24, yin, yg = 1106, 1156, 1206
+    y24, yin, yg, yj = 1106, 1156, 1206, 1250
     for y, name in ((y24, "J17 pin 3  24"), (yin, "J17 pin 2  IN"), (yg, "J17 pin 1  G")):
         d.terminal(150, y)
         d.text(138, y + 4, name, anchor="end")
@@ -265,21 +267,34 @@ def build():
     d.pwr(330, y24, "24V")
     d.wire((154, yin), (420, yin))
     d.dot(250, yin)
-    d.resistor_v(250, yin, yg, "R13  150 Ω 0.1 %")
-    d.dot(250, yg)
-    d.wire((154, yg), (250, yg))
-    d.gnd(250, yg)
-    d.text(278, yg - 4, "Fit R13 for a 4-20 mA sensor;", cls="s")
-    d.text(278, yg + 12, "leave it out for a 0-3.3 V one.", cls="s")
+    d.resistor_v(250, yin, yj, "R13  150 Ω 0.1 %")
+    d.wire((154, yg), (200, yg))
+    d.gnd(200, yg)
     d.resistor_h(330, 420, yin, "R15  4.7 kΩ")
     d.wire((420, yin), (672, yin))
-    d.dot(540, yin)
-    d.cap_v(540, yin, yg, "C4  100 nF")
-    d.gnd(540, yg)
-    d.text(600, yin - 10, "ADC0", cls="net", anchor="middle")
+    d.dot(480, yin)
+    d.cap_v(480, yin, yg, "C4  100 nF")
+    d.gnd(480, yg)
+    d.text(545, yin - 10, "ADC0", cls="net", anchor="middle")
+    d.dot(610, yin)
+    d.resistor_v(610, yin, yj, "")
+    d.text(624, 1193, "R17")
+    d.text(624, 1209, "2.2 kΩ")
+    # J20: three pins in a row; pin 1 (mA) takes R13, pin 2 is ground, pin 3 (10V) takes R17
+    d.wire((250, yj), (368, yj))
+    d.wire((472, yj), (610, yj))
+    for x, lab in ((372, "1  mA"), (420, "2"), (468, "3  10V")):
+        d.terminal(x, yj)
+        d.text(x, yj - 10, lab, cls="s", anchor="middle")
+    d.wire((420, yj + 4), (420, yj + 14))
+    d.gnd(420, yj + 14)
+    d.text(330, 1294, "J20  range jumper: a cap on 1-2 or 2-3", cls="s")
     d.socket(700, 1000, "J19  ADS1115 module", [(ADS_NAMES[i], ADS_SHOWN[n]) for i, n in enumerate(ADS_PINS)])
-    d.text(700, 1262, "The module shares the OLED's I²C bus, at address 0x48 (ADDR to GND),", cls="s")
-    d.text(700, 1280, "and has its own 10 kΩ pull-ups. A2's wire arrives at pin 8.", cls="s")
+    for i, line in enumerate(("The module shares the OLED's I²C bus, at",
+                              "address 0x48 (ADDR to GND), and has its",
+                              "own 10 kΩ pull-ups. A2's wire arrives at",
+                              "pin 8.")):
+        d.text(700, 1262 + 18 * i, line, cls="s")
 
     # ---- the 24 V supply for the sensors
     d.text(40, 1318, "24 V for the sensors: from the ESP board's 5 V", cls="h")
@@ -309,12 +324,19 @@ def build():
     d.pwr(780, 1384, "24V")
     d.text(796, 1388, "to pin 3 of J17 and J18", cls="s")
     for i, line in enumerate((
-            "R13 and R14: 150 Ω turns a 4-20 mA loop",
-            "into 0.6 to 3.0 V at the ADC input.",
+            "Range jumper J20 (A1), J21 (A2): a 1×3 header",
+            "with a cap; pin 2 is GND. The shunts R13, R14",
+            "are 150 Ω.",
+            "Cap on 1-2 (mA): the shunt is grounded; a",
+            "4-20 mA loop reads 0.6 to 3.0 V.",
+            "Cap on 2-3 (10V): R17 and R18 (2.2 kΩ) are",
+            "grounded, a divider with R15 and R16: 0-10 V",
+            "reads 0-3.19 V. The sensor sees a 6.9 kΩ load.",
+            "No cap: 0-3.3 V straight in.",
             "R15 and R16 (4.7 kΩ) hold the current into",
             "the ADS1115's input diodes to about 4.4 mA",
-            "if 24 V is put on IN with no shunt fitted",
-            "(the chip allows 10 mA).",
+            "if 24 V is put on IN with no cap (2.7 mA on",
+            "the 10V setting); the chip allows 10 mA.",
             "U2 gives 83 mA in all (2 W) and survives",
             "a short circuit.",
             "U2's 0V is tied to GND: the sensors share",

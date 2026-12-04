@@ -18,7 +18,7 @@ reads the readings from Home Assistant. The wiki's *Boiler, propane and notifica
 | 3 to 8 × DS18B20 waterproof probes | Stainless sleeve with **silicone** cable (rated to about 125 °C); 6 mm sleeves fit most wells |
 | 9 × 3-pin 3.81 mm pluggable terminal blocks (15EDG-3.81 or Phoenix MC 1,5/3) | 8 probe ports and HEAT |
 | 2 × 3.5 mm stereo jacks, PJ-307 or CUI SJ1-3523N (through-hole, right-angle) | The pump clamps plug straight in |
-| Optional: analog inputs | The carrier's `-ain` boards (`carrier/`) have two analog inputs for 4-20 mA or 0-3.3 V sensors, with a 24 V supply for the loops, an ADS1115 module in a socket and a longer case (`enclosure/`). See *Analog inputs* below |
+| Optional: analog inputs | The carrier's `-ain` boards (`carrier/`) have two analog inputs for 4-20 mA or voltage sensors, with a 24 V supply for the loops, an ADS1115 module in a socket and a longer case (`enclosure/`). See *Analog inputs* below |
 | Optional: 0.96" SSD1306 I²C OLED module and a 12 mm panel-mount momentary button | The display in the top, and the WAKE button beside it |
 | Optional: 2 × SCT-013 current clamps (1 V output) | Boiler and floor pump current, with their 3.5 mm plugs as they come; the bias parts are on the carrier |
 | Thermal paste, pipe clamps, pipe insulation | For the pipe-mounted probes |
@@ -85,14 +85,15 @@ The probe ports and HEAT plug in from outside the enclosure; so do the clamps, t
 ## Analog inputs (optional)
 
 The carrier's `-ain` boards (see `carrier/README.md`) add two analog inputs, A1 and A2, for a 4-20 mA sensor (a tank
-level, a pressure) or a 0-3.3 V one. An ADS1115 module in the carrier's socket reads them over the same I²C bus as the
+level, a pressure) or a voltage sensor (0-10 V, or 0-3.3 V). An ADS1115 module in the carrier's socket reads them over the same I²C bus as the
 OLED, and a small DC-DC module makes the 24 V for 2-wire sensors (83 mA in all). The firmware is shared by every board,
 so the inputs are **off by default**, and a board without the option needs no change.
 
 To turn them on, uncomment the `ads1115:` block under `i2c:` and the two `Analog A1` / `Analog A2` sensors in
-`boiler-probes.yaml`, then install as usual. With the 150 Ω shunt fitted, a 4-20 mA sensor reads 0.6 to 3.0 V; the
-`calibrate_linear` lines turn that into 0 to 100 %. Change the two points (and the unit) to the sensor's own range, or
-for a 0-3.3 V sensor. Both sensors show up in Home Assistant by name, like the probes. They are not on the OLED.
+`boiler-probes.yaml`, then install as usual. Each input has a range jumper (J20 for A1, J21 for A2). With the cap on "mA", a 4-20 mA sensor reads 0.6 to 3.0 V; the
+`calibrate_linear` lines turn that into 0 to 100 %. With the cap on "10V", a 0-10 V sensor reads 0 to 3.19 V: add a
+`multiply: 3.136` filter to get its volts. With no cap, 0 to 3.3 V goes straight in. Change the unit and the points to the
+sensor's own range. Both sensors show up in Home Assistant by name, like the probes. They are not on the OLED.
 
 ## The display
 

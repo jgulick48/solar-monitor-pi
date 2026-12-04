@@ -102,9 +102,14 @@ BOX_JACKS = (("J12", "CT1", 19.0, "CT1_GPIO16"), ("J16", "CT2", 32.0, "CT2_GPIO1
 # (box) or DIN_AIN_DX (DIN) longer at its right end: the jacks, HEAT (box), the right-hand mounting holes and the
 # DIN case's right-hand pillars move out by that much, and everything else stays where it is.
 #   Ports A1, A2 (J17, J18): the probe ports' 3-pin block: G, IN, 24 (ground, signal, the 24 V supply).
-#   Per input: a shunt from IN to ground (150 ohm 0.1 %: 4-20 mA reads 0.6-3.0 V; left out for a 0-3.3 V sensor),
-#     then 4.7k and 100 nF to the ADS1115's A0 (A1) or A1 (A2). The 4.7k also keeps a wire put on the wrong pin (24 V
-#     on IN, no shunt) to 4.4 mA into the ADS1115's input diodes, which take 10 mA.
+#   Per input: 4.7k and 100 nF from IN to the ADS1115's A0 (A1) or A1 (A2), and a 3-pin jumper (J20 for A1, J21 for
+#     A2) that sets the range. Its middle pin is ground:
+#       on "mA":   a 150 ohm 0.1 % shunt from IN to ground: 4-20 mA reads 0.6-3.0 V
+#       on "10V":  2.2k from the ADC's side of the 4.7k to ground: a divider, 0-10 V reads 0-3.19 V (it loads the
+#                  sensor with 6.9k)
+#       off:       0-3.3 V, straight in
+#     The 4.7k also keeps a wire put on the wrong pin (24 V on IN, jumper off) to 4.4 mA into the ADS1115's input
+#     diodes, which take 10 mA.
 #   J19: a 1x10 socket for the purple ADS1115 module (VDD GND SCL SDA ADDR ALRT A0 A1 A2 A3; its own 10k pull-ups;
 #     ADDR to ground: address 0x48), on the OLED's I2C bus. The module lies flat 11 mm up, component side up, over
 #     the input parts, toward the board's back (box) or its left (DIN).
@@ -121,11 +126,11 @@ AIN_5V_PIN = 19                # RESET_ROW position of the 5 V pin (header pin 4
 ADS_PINS = ("3V3", "GND", "SCL_GPIO8", "SDA_GPIO7", "GND", "", "ADC0", "ADC1", "", "")
 ADS_LABELS = ("V", "G", "SCL", "SDA", "AD", "AL", "A0", "A1", "A2", "A3")
 ADS_BOARD = (27.0, 17.0, 1.3)  # the module: along its pins, across them, and its pin row from its edge
-BOX_ADS = (80.5, 30.5)         # J19 pin 1 (VDD); the pins run toward +x, the module lies toward the back (-y)
+BOX_ADS = (80.5, 31.0)         # J19 pin 1 (VDD); the pins run toward +x, the module lies toward the back (-y)
 DIN_ADS = (114.0, 52.36)       # J19 pin 1; the pins run toward -y, the module lies toward the left (-x)
 SIP_BODY = (-2.21, -0.9, 17.44, 6.15)      # U2's body from pin 1: the pins run along +x, the body toward +y
 SIP_PINS = (("1", 0.0, "5V"), ("2", 2.54, "GND"), ("4", 7.62, "GND"), ("6", 12.7, "24V"))
-BOX_SIP = (82.0, 35.4)         # U2 pin 1
+BOX_SIP = (87.0, 36.5)         # U2 pin 1: 3.7 mm from J19's pins, the way through for the two 24 VAC tracks
 DIN_SIP = (101.4, 15.5)
 
 
@@ -359,10 +364,33 @@ class Board:
 
     # ------------------------------------------------------------------ the analog option
     def shunt(self, ref, x, y, n1, n2):
-        """An input's shunt: through-hole on every board, since it is fitted (or not) to suit the sensor."""
-        fp = self.add("Resistor_THT", "R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal", ref, "150R 0.1%", x, y, 0,
+        """An input's shunt: a through-hole 0.1 % part on every board (its legs bent 7.62 mm apart)."""
+        fp = self.add("Resistor_THT", "R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal", ref, "150R 0.1%", x, y, 0,
                       {"1": n1, "2": n2})
         self.ref_inside(fp)
+        return fp
+
+    def analog_resistor(self, ref, value, x, y, n1, n2, lcsc):
+        """The inputs' other resistors: 0805 on the SMD boards, else through-hole at 7.62 mm like the shunts (the
+        room under the ADS1115 module is short)."""
+        if self.variant != "tht":
+            return self.resistor(ref, value, x, y, n1, n2, lcsc=lcsc)
+        fp = self.add("Resistor_THT", "R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal", ref, value, x, y, 0,
+                      {"1": n1, "2": n2})
+        self.ref_inside(fp)
+        return fp
+
+    def range_jumper(self, ref, name, x, y, rot, labels_d, name_d, nets):
+        """An input's range jumper, pin 1 ("mA") at (x, y): pins along +y (rot 0) or +x (rot 90). labels_d: the
+        labels' offset from their pins; None: past the row's two ends."""
+        fp = self.add("Connector_PinHeader_2.54mm", "PinHeader_1x03_P2.54mm_Vertical", ref, "range " + name, x, y, rot, nets)
+        fp.Reference().SetVisible(False)
+        for p in fp.Pads():
+            t = {"1": "mA", "3": "10V"}.get(p.GetNumber())
+            d = labels_d or (0, -2.1 if p.GetNumber() == "1" else 2.1)
+            if t:
+                self.text(t, pcbnew.ToMM(p.GetPosition().x) + d[0], pcbnew.ToMM(p.GetPosition().y) + d[1], 0.8)
+        self.text(name, x + name_d[0], y + name_d[1], 0.8, bold=True)
         return fp
 
     def sip_dcdc(self, ref, x, y):
@@ -404,7 +432,7 @@ class Board:
 
     def ads_socket(self, x, y, rot, label_d, name_at):
         """J19, the ADS1115 module's socket, pin 1 (VDD) at (x, y); label_d: each pin's label, from its pad;
-        name_at: (x, y, turned) of the module's name. Draws the module's outline: where it lies, 11 mm up."""
+        name_at: (x, y, turned, layer) of the module's name. Draws the module's outline: where it lies, 11 mm up."""
         fp = self.add("Connector_PinSocket_2.54mm", "PinSocket_1x10_P2.54mm_Vertical", "J19", "ADS1115 module", x, y,
                       rot, {str(i + 1): n for i, n in enumerate(ADS_PINS)})
         fp.Reference().SetVisible(False)
@@ -427,27 +455,32 @@ class Board:
         r.SetStart(pt(box[0], box[1])); r.SetEnd(pt(box[2], box[3]))
         r.SetLayer(pcbnew.F_Fab); r.SetWidth(MM(0.1))
         self.b.Add(r)
-        self.text("ADS1115", name_at[0], name_at[1], 0.8, rot=name_at[2])
+        self.text("ADS1115", name_at[0], name_at[1], 0.8, layer=name_at[3], rot=name_at[2])
         return box
 
     def analog(self, ports, edge_in, sip, ads, ads_rot, label_d, name_at, parts, smd_ref=None):
         """The analog option's parts. ports: (name, side, centre, net); edge_in: side -> (pad 1 offset along the
         edge, the pin row's place across it, the terminal's side, the port text's place, the pin labels' offset);
-        parts: ref -> (x, y) of pad 1; smd_ref: where an SMD part's name goes, from its pad 1 (default: above it)."""
+        parts: ref -> (x, y) of pad 1 (the jumpers J20, J21: x, y, rot, the pin labels' offset, the name's offset);
+        smd_ref: where an SMD part's name goes, from its pad 1 (default: above it)."""
         for i, (name, side, c, net) in enumerate(ports):
             d1, row, tside, ty, ly = edge_in[side]
             self.terminal(f"J{17 + i}", name, c + d1, row, tside, {"1": "GND", "2": net, "3": "24V"})
             self.text(f"{name}  analog", c, ty, 1.2)
             self.pin_labels(f"J{17 + i}", ("G", "IN", "24"), 0, ly)
-            adc = f"ADC{i}"
-            self.shunt(f"R{13 + i}", *parts[f"R{13 + i}"], net, "GND")
-            made = [self.resistor(f"R{15 + i}", "4.7k", *parts[f"R{15 + i}"], net, adc, lcsc="C17673"),
+            adc, ma, v10 = f"ADC{i}", f"{name}_MA", f"{name}_10V"
+            self.shunt(f"R{13 + i}", *parts[f"R{13 + i}"], net, ma)
+            made = [self.analog_resistor(f"R{15 + i}", "4.7k", *parts[f"R{15 + i}"], net, adc, "C17673"),
+                    self.analog_resistor(f"R{17 + i}", "2.2k", *parts[f"R{17 + i}"], adc, v10, "C17520"),
                     self.capacitor(f"C{4 + i}", "100nF", *parts[f"C{4 + i}"], adc, "GND", lcsc="C49678")]
             if smd_ref and self.variant != "tht":
-                for fp, ref in zip(made, (f"R{15 + i}", f"C{4 + i}")):
+                for fp, ref in zip(made, (f"R{15 + i}", f"R{17 + i}", f"C{4 + i}")):
                     fp.Reference().SetPosition(pt(parts[ref][0] + smd_ref[0], parts[ref][1] + smd_ref[1]))
-        self.capacitor("C6", "10uF", *parts["C6"], "5V", "GND", lcsc="C15850")
-        self.capacitor("C7", "1uF", *parts["C7"], "24V", "GND", lcsc="C28323")
+            jx, jy, jrot, jlab, jname = parts[f"J{20 + i}"]
+            self.range_jumper(f"J{20 + i}", name, jx, jy, jrot, jlab, jname, {"1": ma, "2": "GND", "3": v10})
+        for ref, value, net, lcsc in (("C6", "10uF", "5V", "C15850"), ("C7", "1uF", "24V", "C28323")):
+            cx, cy, *crot = parts[ref]
+            self.capacitor(ref, value, cx, cy, net, "GND", rot=crot[0] if crot else 0, lcsc=lcsc)
         self.sip_dcdc("U2", *sip)
         self.ads_socket(ads[0], ads[1], ads_rot, label_d, name_at)
         if RESET_ROW[AIN_5V_PIN]:
@@ -574,17 +607,22 @@ class Board:
             self.analog(DIN_AIN_PORTS,
                         {"top": (TERM_PITCH, TERM_IN, "back", 2.6, 3.4),
                          "bottom": (-TERM_PITCH, H - TERM_IN, "front", H - 2.8, -3.4)},
-                        DIN_SIP, DIN_ADS, 180, (2.5, 0), (112.0, 41.0, 90),
-                        {"R13": (100.0, 31.0), "R14": (100.0, 43.0), "C6": (101.0, 24.3), **(
-                            {"R15": (100.0, 34.2), "C4": (102.0, 37.5), "R16": (100.0, 46.2), "C5": (102.0, 49.5),
+                        DIN_SIP, DIN_ADS, 180, (2.5, 0), (112.0, 41.0, 90, pcbnew.F_SilkS),
+                        # the jumpers stand left of the module, in the open: they can be moved with it in place
+                        {"J20": (95.5, 29.5, 0, (-2.9, 0), (0, -2.3)), "J21": (95.5, 41.5, 0, (-2.9, 0), (0, -2.3)),
+                         "R13": (101.2, 27.5), "R14": (101.2, 40.5), "C6": (101.0, 24.3), **(
+                            {"R15": (101.2, 30.5), "R17": (101.2, 33.5), "C4": (102.5, 36.5),
+                             "R16": (101.2, 43.5), "R18": (101.2, 46.5), "C5": (102.5, 49.5),
                              "C7": (109.0, 24.3)} if tht else
-                            {"R15": (101.0, 35.5), "C4": (105.0, 35.5), "R16": (101.0, 47.5), "C5": (105.0, 47.5),
+                            {"R15": (101.0, 31.8), "C4": (105.0, 31.8), "R17": (101.0, 35.2),
+                             "R16": (101.0, 44.8), "C5": (105.0, 44.8), "R18": (101.0, 48.2),
                              "C7": (105.0, 24.3)})})
         for i, (x, y) in enumerate(din_holes()):
             self.add("MountingHole", "MountingHole_3.2mm_M3", f"H{i + 1}", "M3", x, y).Reference().SetVisible(False)
-        self.text("Boiler probe carrier, DIN rail  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v3  " + TERM_NAME + " mm"
-                  + ("  analog" if ANALOG else ""), 62.0, 33.0,
+        self.text("Boiler probe carrier, DIN rail  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v3  " + TERM_NAME + " mm", 62.0, 33.0,
                   1.2, layer=pcbnew.B_SilkS, bold=True)
+        if ANALOG:
+            self.text("analog", 62.0, 35.6, 1.2, layer=pcbnew.B_SilkS, bold=True)
         self.text("USB", DIN_ESP_X0 + ESP_W / 2, 34.0, 0.9)
         self.text("RJ45", DIN_ESP_X0 + ESP_W / 2, 68.5, 0.9)
 
@@ -608,7 +646,12 @@ class Board:
             else:
                 self.terminal(f"J{3 + i}", name, cx + TERM_PITCH, TERM_IN, "back", {"1": "GND", "2": n, "3": "3V3"})
                 ry = 15.5
-            if tht:     # the back row sits 1.6 mm further left, clear of the CT1 jack
+            if ANALOG and name == "P8":         # A2's jumper is where P8's pull-up was: it goes under the ESP board
+                if tht:
+                    self.resistor("R8", "4.7k", 38.0, 35.0, n, "3V3", rot=90)
+                else:
+                    self.resistor("R8", "4.7k", 64.0, 35.8, n, "3V3", lcsc="C17673")
+            elif tht:   # the back row sits 1.6 mm further left, clear of the CT1 jack
                 self.resistor(f"R{1 + i}", "4.7k", cx - (5.08 if side == "front" else 6.7), ry, n, "3V3")
             else:
                 r = self.resistor(f"R{1 + i}", "4.7k", cx - 1.0, ry, n, "3V3", lcsc="C17673")
@@ -625,15 +668,18 @@ class Board:
         self.terminal("J11", "HEAT", W - TERM_IN + (BOX_HEAT_OUT_508 if TERM_NAME == "5.08" else 0), BOX_HEAT_Y + TERM_PITCH,
                       "right", {"1": "HC_A", "3": "HC_B"})
         self.pin_labels("J11", ("AC", "", "AC"), -3.0, 0, pcbnew.B_SilkS, 0.8)    # 24 VAC, on the outer pins
-        self.text("HEAT", W - 4.0, 41.0, 0.9)
+        if ANALOG and tht:                      # C7 is where the label was
+            self.text("HEAT", W - 4.0, 58.9, 0.9)
+        else:
+            self.text("HEAT", W - 4.0, 41.0, 0.9)
         # pump current clamps: two 3.5 mm jacks on the right edge, their collars past the edge. The SCT-013's plug
         # uses tip and sleeve only: sleeve to the ADC input, tip to BIAS (OpenEnergyMonitor's convention); ring and
         # the PJ-307's two switch contacts are not connected.
         for ref, label, y, gpio in BOX_JACKS:
             self.jack(ref, label, W - JACK_EDGE, y, 90, {"S": gpio, "T": "BIAS"},
                       (W - JACK_EDGE - JACK_BODY[1] + 0.1, y - JACK_SILK, W - 0.3, y + JACK_SILK))
-            if ANALOG:                          # beside its jack, under the ADS1115 module's end (CT2: by the jack's back)
-                self.text(label, 101.8, y if label == "CT1" else y - 4.5, 1.0, bold=True)
+            if ANALOG:                          # beside its jack, below A1's jumper (CT2: by its jack's back)
+                self.text(label, 101.9, 26.9 if label == "CT1" else 28.6, 1.0, bold=True)
             else:
                 self.text(label, 81.5, y, 1.0, bold=True)
         if tht:
@@ -686,17 +732,21 @@ class Board:
             self.repin(row, k, f"{name}_{gpio}")
         # mounting holes (M3) in the corners left free
         if ANALOG:
-            # the module lies over x 78.4-105.4, y 14.8-31.8 (and the jacks' backs), the inputs' parts under it; U2
+            # the module lies over x 78.4-105.4, y 15.3-32.3 (and the jacks' backs), the inputs' parts under it; U2
             # and its capacitors are in front of it
             self.analog(AIN_PORTS,
                         {"front": (-TERM_PITCH, H - TERM_IN, "front", 57.2, -3.4),
                          "back": (TERM_PITCH, TERM_IN, "back", 2.6, 3.4)},
-                        BOX_SIP, BOX_ADS, 90, (0, 2.0), (101.8, 23.3, 0),
-                        {"R13": (87.0, 23.5), "R14": (87.0, 17.5), **(
-                            {"R15": (87.0, 26.5), "C4": (79.5, 25.0), "R16": (87.0, 20.5), "C5": (79.5, 19.0),
-                             "C6": (87.5, 43.4), "C7": (95.0, 43.4)} if tht else
-                            {"R15": (88.0, 26.5), "C4": (79.5, 26.5), "R16": (88.0, 20.5), "C5": (79.5, 20.5),
-                             "C6": (88.0, 44.6), "C7": (92.0, 44.6)})}, smd_ref=(5.0, 0))
+                        BOX_SIP, BOX_ADS, 90, (0, 2.0), (92.0, 33.3, 0, pcbnew.B_SilkS),
+                        # under the module: two columns of parts, A2's jumper at the back left and A1's on the right
+                        {"J21": (80.65, 16.9, 90, (0, -2.1), (-2.2, 0)), "J20": (101.9, 18.0, 0, None, (2.6, 2.54)),
+                         "R14": (90.45, 15.5), "R13": (80.65, 23.2), **(
+                            {"R16": (90.45, 18.5), "R18": (90.45, 21.5), "R15": (90.45, 24.5), "R17": (90.45, 27.5),
+                             "C5": (81.9, 20.2), "C4": (81.9, 26.2),
+                             "C6": (81.5, 41.0, 90), "C7": (107.0, 40.6)} if tht else
+                            {"R16": (90.5, 18.5), "R18": (90.5, 21.5), "R15": (90.5, 24.5), "R17": (90.5, 27.5),
+                             "C5": (81.5, 20.2), "C4": (81.5, 26.2),
+                             "C6": (88.0, 45.3), "C7": (92.0, 45.3)})}, smd_ref=(5.0, 0))
         for i, (x, y) in enumerate(box_holes()):
             self.add("MountingHole", "MountingHole_3.2mm_M3", f"H{i + 1}", "M3", x, y).Reference().SetVisible(False)
         self.text("Boiler probe carrier  ESP32-P4-ETH  " + ("THT" if tht else "SMD") + "  v3  " + TERM_NAME + " mm"

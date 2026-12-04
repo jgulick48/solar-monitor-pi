@@ -1,19 +1,11 @@
 ** Drc report for carrier-din-smd-ain.kicad_pcb **
-** Created on 2026-12-04T04:35:41+0000 **
+** Created on 2026-12-04T05:20:28+0000 **
 ** Report includes: Errors, Warnings, Exclusions **
 
-** Found 4 DRC violations **
-[starved_thermal]: Thermal relief connection to zone incomplete (layer B.Cu; 1 spokes connected to isolated island)
+** Found 2 DRC violations **
+[starved_thermal]: Thermal relief connection to zone incomplete (layer F.Cu; 4 spokes connected to isolated island)
     Local override; error
-    @(0.5000 mm, 0.5000 mm): Zone [GND] on B.Cu, priority 0
-    @(26.3900 mm, 47.0500 mm): PTH pad 8 [GND] of J1
-[starved_thermal]: Thermal relief connection to zone incomplete (layer B.Cu; 1 spokes connected to isolated island)
-    Local override; error
-    @(0.5000 mm, 0.5000 mm): Zone [GND] on B.Cu, priority 0
-    @(26.3900 mm, 34.3500 mm): PTH pad 13 [GND] of J1
-[starved_thermal]: Thermal relief connection to zone incomplete (layer B.Cu; 4 spokes connected to isolated island)
-    Local override; error
-    @(0.5000 mm, 0.5000 mm): Zone [GND] on B.Cu, priority 0
+    @(0.5000 mm, 0.5000 mm): Zone [GND] on F.Cu, priority 0
     @(66.0000 mm, 44.5000 mm): PTH pad 2 [GND] of J15
 [lib_footprint_issues]: The current configuration does not include the footprint library 'carrier'.
     Local override; warning

@@ -26,7 +26,7 @@ The `-ain` boards add these (see [Analog option](#analog-option--ain-boards)):
 
 | Part | Where | Connects to |
 | --- | --- | --- |
-| 2 analog ports A1, A2 (J17, J18) | Right end: A1 front and A2 back (box); A1 top and A2 bottom (DIN) | The probe ports' 3-pin block: G (GND), IN (the signal, AIN1 / AIN2) and 24 (the 24 V supply for the sensor). A 150 Ω shunt (R13, R14) from IN to GND is fitted for a 4-20 mA sensor and left out for a 0-3.3 V one, then 4.7 kΩ and 100 nF to the ADS1115's A0 (A1) or A1 (A2) |
+| 2 analog ports A1, A2 (J17, J18) | Right end: A1 front and A2 back (box); A1 top and A2 bottom (DIN) | The probe ports' 3-pin block: G (GND), IN (the signal, AIN1 / AIN2) and 24 (the 24 V supply for the sensor). Then 4.7 kΩ (R15, R16) and 100 nF to the ADS1115's A0 (A1) or A1 (A2). A 3-pin range jumper (J20, J21) with a cap sets the range: a 150 Ω shunt (R13, R14) from IN to GND, a 2.2 kΩ divider resistor (R17, R18) to GND, or neither (see below) |
 | ADS1115 socket (J19) | Near the analog ports | A 1×10 female socket for the purple ADS1115 module: 3V3, GND, SCL (GPIO8), SDA (GPIO7) on its first four pins, ADDR to GND (address 0x48), A0 and A1 to the two inputs. It shares the OLED's I²C bus |
 | 24 V supply (U2) | Near J19 | A 5 V to 24 V isolated DC-DC module (B0524S-2WR3), from the ESP board's header pin 40 (its 5 V: the PoE module's output, or USB's). It feeds the "24" pins |
 
@@ -165,24 +165,43 @@ only: the jacks, HEAT and the right-hand mounting holes move out with it, and ev
 cases have their own `-ain` parts in `../enclosure/` (`base-ain.stl`, `cover-ain.stl`, the `din-` ones; see its
 README): the standard case does not fit.
 
-On the SMD boards R15, R16 and C4 to C7 are 0805 and assembled by the factory; the shunts R13 and R14, U2 and J19 are
-through-hole on every variant, to be soldered by hand.
+On the SMD boards R15 to R18 and C4 to C7 are 0805 and assembled by the factory; the shunts R13 and R14, the jumpers
+J20 and J21, U2 and J19 are through-hole on every variant, to be soldered by hand.
+
+**Range jumper.** Each input has a 1×3 pin header with a jumper cap (J20 for A1, J21 for A2). Pin 1 is marked "mA",
+pin 2 (the middle one) is GND, pin 3 is marked "10V".
+
+| Cap on | Circuit | For | The ADS1115 reads |
+| --- | --- | --- | --- |
+| pins 1-2 ("mA") | R13 / R14 (150 Ω, 0.1 %) from IN to GND | 2-wire 4-20 mA sensor | 0.6 to 3.0 V for 4 to 20 mA |
+| pins 2-3 ("10V") | R17 / R18 (2.2 kΩ) to GND, a divider with R15 / R16 (4.7 kΩ) | 0-10 V sensor | 0 to 3.19 V for 0 to 10 V (2.2 / 6.9) |
+| no cap | IN goes straight in through R15 / R16 | 0-3.3 V sensor | the sensor's volts |
+
+The 10V setting loads the sensor with 6.9 kΩ (1.45 mA at 10 V): check that the sensor's minimum load resistance is
+6.9 kΩ or lower. In the no-cap setting the signal must stay within 0 to 3.3 V: more than about 3.6 V on IN damages the
+converter. Set the cap before connecting the sensor.
+
+On the DIN boards the two jumpers stand to the left of the ADS1115 module, in the open, and can be moved with the module
+in place. On the box boards they are under the module (the header with its cap is about 8.5 mm tall, under the module's
+11 mm), so pull the module out of J19 to move them. On the through-hole boards R13 to R18 are fitted with their legs bent
+7.62 mm apart (not the 10.16 mm of the other resistors), because the room under the module is short. On the box boards
+P8's pull-up R8 sits under the ESP board, to make room (no electrical change).
 
 **Wiring a sensor.** The three pins of A1 and A2 are G (GND), IN and 24.
 
-- **2-wire 4-20 mA sensor:** the sensor's + goes to **24**, its - to **IN**, nothing on G. Fit the shunt (R13 for A1,
-  R14 for A2). The loop current runs through the 150 Ω shunt, so 4 to 20 mA reads 0.6 to 3.0 V, inside the ADS1115's
-  range on its 3.3 V supply.
-- **3-wire voltage sensor:** its supply to **24** (or use its own), its signal to **IN**, its ground to **G**. Leave the
-  shunt out. The signal must stay within 0 to 3.3 V: more than about 3.6 V on IN damages the converter.
-- R15 and R16 (4.7 kΩ) are there for the wrong wire: with 24 V put on IN and no shunt fitted, they hold the current
-  into the ADS1115's input protection diodes to about 4.4 mA, and the chip allows 10 mA. C4 and C5 (100 nF) filter the
-  reading.
+- **2-wire 4-20 mA sensor** (jumper on "mA"): the sensor's + goes to **24**, its - to **IN**, nothing on G. The loop
+  current runs through the 150 Ω shunt, so 4 to 20 mA reads 0.6 to 3.0 V, inside the ADS1115's range on its 3.3 V supply.
+- **3-wire 0-10 V sensor** (jumper on "10V"): its supply to **24** if it runs on 24 V (or use its own), its signal to
+  **IN**, its common to **G**. The sensor's minimum load resistance must be 6.9 kΩ or lower.
+- **3-wire 0-3.3 V sensor** (no cap): the same wiring; the signal must stay within 0 to 3.3 V.
+- R15 and R16 (4.7 kΩ) are there for the wrong wire: with 24 V put on IN and no cap on, they hold the current into the
+  ADS1115's input protection diodes to about 4.4 mA (about 2.7 mA with the cap on 10V), and the chip allows 10 mA. C4 and
+  C5 (100 nF) filter the reading.
 
 **The 24 V supply.** U2 makes 24 V from the ESP board's 5 V (header pin 40: the PoE module's output, or USB's, which
 is unused on the standard boards). It gives **83 mA in all** (2 W) for both loops together, and survives a short
 circuit; a 4-20 mA loop uses 20 mA at most. It is an isolated module, but its 0V pin is tied to GND here, because the
-shunts measure against the board's ground, so the supply is not isolated in use. C6 (10 µF, input) and C7 (1 µF,
+shunt and the divider measure against the board's ground, so the supply is not isolated in use. C6 (10 µF, input) and C7 (1 µF,
 output) are the values its datasheet asks for.
 
 **The ADS1115 module** is the common purple one, 27 × 17 mm, pin order VDD GND SCL SDA ADDR ALRT A0 A1 A2 A3, with its
@@ -194,16 +213,18 @@ a module's pin order against the table before plugging it in: some boards differ
 inside the case than on the standard box. Flash with the cover off and the module pulled out of J19 (or flash over
 the network, once the first install is done).
 
-Extra through-hole parts for the `-ain` boards (on top of the list above; the shunts, U2 and J19 are through-hole on
-the SMD boards too):
+Extra through-hole parts for the `-ain` boards (on top of the list above; the shunts, the jumpers, U2 and J19 are
+through-hole on the SMD boards too):
 
 | Ref | Qty | Part | Notes |
 | --- | --- | --- | --- |
 | J17, J18 | 2 | 3-pin pluggable terminal block, as the probe ports | Analog ports A1, A2 |
 | J19 | 1 | 1×10 female pin header (socket), 2.54 mm | The ADS1115 module's socket |
 | U2 | 1 | Mornsun B0524S-2WR3, or an equivalent 5 V to 24 V, 2 W SIP module with the same pinout | Pins 1 Vin, 2 GND, 4 0V, 6 +Vo on the 2.54 mm grid. **Check the pinout against the footprint** (pins 1, 2, 4, 6; the board marks 5V and 24V) before soldering: other makers' modules differ |
-| R13, R14 | 2 | 150 Ω, 0.1 %, ¼ W, axial | Shunts, for 4-20 mA sensors only; holes 10.16 mm apart |
-| R15, R16 | 2 | 4.7 kΩ, ¼ W, axial (0805 on the SMD boards) | Series resistors to the ADS1115 |
+| J20, J21 | 2 | 1×3 male pin header, 2.54 mm, with a 2.54 mm jumper cap each | Range jumpers (two caps in all) |
+| R13, R14 | 2 | 150 Ω, 0.1 %, ¼ W, axial | Shunts, always fitted; holes 7.62 mm apart (bend the legs to 7.62 mm) |
+| R15, R16 | 2 | 4.7 kΩ, ¼ W, axial (0805 on the SMD boards) | Series resistors to the ADS1115; on the through-hole boards bend the legs to 7.62 mm |
+| R17, R18 | 2 | 2.2 kΩ, ¼ W, axial (0805, LCSC C17520, on the SMD boards) | Dividers for the 10V setting; on the through-hole boards bend the legs to 7.62 mm |
 | C4, C5 | 2 | 100 nF ceramic, 5 mm lead spacing (0805 on the SMD boards) | Input filters |
 | C6 | 1 | 10 µF ceramic, 5 mm lead spacing (0805 on the SMD boards), ≥ 10 V | U2's input |
 | C7 | 1 | 1 µF ceramic, 5 mm lead spacing (0805 on the SMD boards), 50 V | U2's output |

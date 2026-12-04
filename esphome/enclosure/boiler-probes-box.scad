@@ -320,9 +320,9 @@ module boards_ghost() {
             translate([poe_x, poe_y, sock_h + pcb_t]) cube([poe_l, poe_w, poe_top]);                      // PoE module
             for (y = [-1, board_w - 0.5]) translate([btn_x - 2, y, sock_h + btn_z - 1.5]) cube([4, 1.5, 3]); // buttons
         }
-        if (ain) {      // ADS1115 module (board x 78.4-105.4, y 14.8-31.8, from the back edge) 11 mm up, and the DC-DC module
-            translate([car_x0 + 78.4, car_y0 + car_w - 31.8, car_z + car_t + 11]) cube([27, 17, 1.6]);
-            translate([car_x0 + 79.8, car_y0 + car_w - 41.55, car_z + car_t]) cube([19.65, 7.05, 10.16]);
+        if (ain) {      // ADS1115 module (board x 78.4-105.4, y 15.3-32.3, from the back edge) 11 mm up, and the DC-DC module
+            translate([car_x0 + 78.4, car_y0 + car_w - 32.3, car_z + car_t + 11]) cube([27, 17, 1.6]);
+            translate([car_x0 + 84.79, car_y0 + car_w - 42.65, car_z + car_t]) cube([19.65, 7.05, 10.16]);
         }
         if (wake) translate([wake_c[0], wake_c[1], out_h - top_t - wake_depth]) cylinder(d = wake_d - 0.4, h = wake_depth);
         if (oled) translate([oled_c[0] - oled_pcb[0] / 2, oled_c[1] - oled_pcb[1] / 2, out_h - top_t - oled_depth])

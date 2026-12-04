@@ -221,8 +221,11 @@ sensor:
           - 0.03 -> 1.0
 
   # Analog inputs (see the ads1115 block above; uncomment both together). A0_GND is port A1 and A1_GND is port A2.
-  # With the 150 ohm shunt fitted, a 4-20 mA sensor gives 0.6 to 3.0 V: the filter turns that into 0 to 100 %. For a
-  # 0-3.3 V sensor (shunt left out) use the sensor's own scale instead, and change the unit to match.
+  # What the reading means depends on the board's range jumper (J20 for A1, J21 for A2):
+  #   cap on "mA" (pins 1-2): a 4-20 mA sensor gives 0.6 to 3.0 V; the filter below turns that into 0 to 100 %.
+  #   cap on "10V" (pins 2-3): the reading is the sensor's volts times 2.2 / 6.9. Add "- multiply: 3.136" (6.9 / 2.2)
+  #     to get the sensor's volts (0-10 V), and change the unit to "V".
+  #   no cap: the reading is the sensor's volts (0-3.3 V). Change the unit to match.
   #- platform: ads1115
   #  ads1115_id: ads_hub
   #  multiplexer: A0_GND
