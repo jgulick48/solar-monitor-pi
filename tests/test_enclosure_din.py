@@ -110,6 +110,28 @@ class DinCaseFitsDinCarrier(unittest.TestCase):
             for nx0, ny0, nx1, ny1 in c["DIN_NOTCHES"]:
                 self.assertFalse(ax0 < nx1 and nx0 < ax1 and ay0 < ny1 and ny0 < ay1, ((ax0, ay0, ax1, ay1), (nx0, ny0)))
 
+    def test_sensor_lead_slot(self):
+        """The slot for the SENS header's lead is in the top wall right of the last port's window (P4's, or A1's with
+        the analog option, where it moves out with the board's end), in solid wall, and labelled on the front."""
+        c = self.c
+        with open(os.path.join(ROOT, "enclosure", "boiler-probes-din.scad")) as f:
+            case = f.read()
+        x, w, h = scad("sens_x"), scad("sens_w"), scad("sens_h")
+        half_window = 15.6 / 2 + scad("term_win")                   # a 5.08 mm block's, the wider one
+        self.assertGreaterEqual(x - w / 2 - (max(scad("port_top_x")) + half_window), 1.6)
+        self.assertLessEqual(x + w / 2, c["DIN_W"] - 2.0)           # inside the corner
+        self.assertGreater(x, 100)                                  # mv() moves it with the analog board's end
+        self.assertGreaterEqual(x + c["DIN_AIN_DX"] - w / 2 - (scad("ain_top_x") + half_window), 1.6)
+        self.assertLessEqual(x + c["DIN_AIN_DX"] + w / 2, c["DIN_W"] + c["DIN_AIN_DX"] - 2.0)
+        for x0, y0, x1, _y1 in scad("pillars"):                     # no pillar stands against the top wall there
+            if y0 == 0:
+                self.assertTrue(x1 < x - w / 2 or x0 > x + w / 2)
+        self.assertGreaterEqual(w, 4 * 1.3)
+        self.assertGreaterEqual(h, 3.0)
+        self.assertEqual(case.count("if (sens) translate([bx(mv(sens_x)) - sens_w / 2, out_w - wall - 1, split - sens_h]) "
+                                    "cube([sens_w, wall + 2, sens_h + 0.01]);"), 1)
+        self.assertEqual(case.count('if (sens) front_text("SENS", bx(mv(sens_x)), out_w - 5.5, 2.6);'), 1)
+
 
 class AnalogOption(unittest.TestCase):
     """The case's `ain` option against the board's ANALOG option (DIN_AIN_DX, DIN_AIN_PORTS, and the rule that holes

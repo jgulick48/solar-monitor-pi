@@ -88,6 +88,12 @@ wake_d = 12.2;
 wake_depth = 18.0;         // MEASURE (preview only)
 wake_at = [72, 61];        // board coordinates
 
+/* [Opening for a sensor's lead (the carrier's SENS header, J22): a slot in the top wall, open to the split] */
+sens = true;
+sens_x = 105.0;            // its centre, board x: right of P4's window. With ain it moves out with the board's end (past A1's)
+sens_w = 6.0;              // four jumper wires side by side, or a round cable up to 4 mm
+sens_h = 4.0;              // back from the split: the lead is laid in from the front, plugs and all, and the cover closes it
+
 /* [Box] */
 wall = 2.4;
 floor_t = 2.0;
@@ -254,6 +260,8 @@ module shell() {
             cube([term_w + 2 * term_win, wall + 2, split - term_z[0] + 0.01]);
         for (x = ct_jack_x)
             translate([bx(x), out_w - wall - 1, car_z + car_t + ct_axis_h]) rotate([-90, 0, 0]) cylinder(d = ct_hole_d, h = wall + 2);
+        // the sensor lead's slot
+        if (sens) translate([bx(mv(sens_x)) - sens_w / 2, out_w - wall - 1, split - sens_h]) cube([sens_w, wall + 2, sens_h + 0.01]);
         translate([esp_x0 + board_w / 2 - 7, out_w - wall - 1, esp_z + pcb_t + usbc_h / 2 - 4]) cube([14, wall + 2, 8]);
         // left wall: BOOT, for a paperclip
         translate([-1, btn_y, btn_zc]) rotate([0, 90, 0]) {
@@ -294,6 +302,7 @@ module labels() {
     front_text("CT2", bx(ct_jack_x[1]), out_w - 5, 2.6);
     front_text("USB", esp_x0 + board_w / 2, out_w - 10.5, 2.6);
     front_text("LAN", esp_x0 + board_w / 2, 5.5, 3);
+    if (sens) front_text("SENS", bx(mv(sens_x)), out_w - 5.5, 2.6);
     front_text("< BOOT", 2.5, btn_y, 2.6, "left");
     if (wake) front_text("WAKE", wake_c[0] - wake_d / 2 - 2, wake_c[1], 3.5, "right");
     front_text("BOILER PROBES", bx(72), by(47.5), 4);

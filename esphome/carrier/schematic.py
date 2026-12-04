@@ -244,8 +244,11 @@ def build():
     # ---- headers and decoupling
     d.text(40, 684, "Headers, and the 3.3 V supply", cls="h")
     d.connector(60, 722, "J13  OLED", ["GND", "3V3", "GPIO8  SCL", "GPIO7  SDA"])
-    d.connector(300, 722, "J14  BTN", ["GPIO47", "GND"])
-    d.connector(520, 722, "J15  SPARE", ["3V3", "GND", "GPIO48", "GPIO19", "GPIO18", "GPIO15"])
+    d.connector(230, 722, "J22  SENS", ["GND", "3V3", "GPIO8  SCL", "GPIO7  SDA"])
+    d.text(230, 838, "J22: the OLED's bus again, for a temperature", cls="s")
+    d.text(230, 856, "and humidity sensor on a lead outside the case.", cls="s")
+    d.connector(410, 722, "J14  BTN", ["GPIO47", "GND"])
+    d.connector(580, 722, "J15  SPARE", ["3V3", "GND", "GPIO48", "GPIO19", "GPIO18", "GPIO15"])
     d.pwr(800, 740)
     d.cap_v(800, 740, 800, "C3  100 nF")
     d.gnd(800, 800)

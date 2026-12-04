@@ -18,6 +18,7 @@ of each board (the `-ain` boards, 118 × 60 mm) also has two analog inputs for 4
 | HEAT (J11) | right edge, front | The thermostat's 24 VAC call for heat on the outer two pins (middle empty), isolated by a PC814 / EL814 AC-input optocoupler through 10 kΩ. GPIO46 reads low while the call is on (47 kΩ pull-up, 1 µF to smooth the 120 Hz ripple) |
 | CT1, CT2 (J12, J16) | right edge, back and middle | Two 3.5 mm stereo jacks (PJ-307 style, or CUI SJ1-3523N) for SCT-013 1 V current clamps, plugged straight in. Each jack's collar stands 2 mm past the board's edge, over a small notch, so it reaches into the case wall. The SCT-013's plug uses tip and sleeve only: sleeve to GPIO16 (CT1) or GPIO17 (CT2), tip to BIAS (half of 3.3 V from 2 × 10 kΩ and 10 µF), ring and the PJ-307's two switch contacts not connected (OpenEnergyMonitor's wiring) |
 | OLED (J13) | back left | GND, VCC (3.3 V), SCL (GPIO8), SDA (GPIO7): the pin order of the common 0.96" SSD1306 modules. The ESP board already has I²C pull-ups |
+| SENS (J22) | back left, below OLED | The same four pins as OLED, on the same I²C bus: for a temperature and humidity sensor module (SHT4x, SHT31: address 0x44, clear of the OLED's 0x3C and the ADS1115's 0x48) on a lead **outside the case**, where the boards' own heat does not reach it. Both cases have a slot for the lead, marked SENS (see `../enclosure/`). The firmware has nothing for it yet |
 | BTN (J14) | front left | GPIO47 and GND, for a push button on the lid (use the internal pull-up) |
 | SPARE (J15) | front left | 3V3, GND, GPIO48, GPIO19, GPIO18, GPIO15 |
 | 4 × M3 holes | corners | The enclosure's standoffs |
@@ -81,6 +82,7 @@ Soldered to the board (checked against `fab/tht/carrier-tht.kicad_pcb`):
 | J11 | 1 | 3-pin pluggable terminal block, as above | HEAT (24 VAC on the outer pins) |
 | J12, J16 | 2 | 3.5 mm stereo jack, through-hole, right-angle: PJ-307 (5-pin), or CUI SJ1-3523N / SJ1-3525N | Pump clamps CT1, CT2. The holes are the PJ-307 pattern; other 3.5 mm jacks (PJ-320, PJ-313) do not fit |
 | J13 | 1 | 1×4 male pin header, 2.54 mm | OLED lead |
+| J22 | 1 | 1×4 male pin header, 2.54 mm | Sensor lead (optional): G, V, SCL, SDA, as J13 |
 | J14 | 1 | 1×2 male pin header, 2.54 mm | WAKE button lead |
 | J15 | 1 | 2×3 male pin header, 2.54 mm | Spare GPIOs (optional): 3V3, GPIO48, GPIO18 on the row with the square pad; GND, GPIO19, GPIO15 on the other |
 | R1–R8 | 8 | 4.7 kΩ, ¼ W, axial (6.3 mm body) | Probe pull-ups; holes 10.16 mm (0.4") apart |
@@ -128,7 +130,7 @@ On the rail, everything plugs in from above or below and nothing from the sides,
 | Top edge | CT1 and CT2 (left), then P1–P4. The ESP board's USB-C jack is above CT2, reached through the case's top |
 | Bottom edge | The ESP board's RJ45 jack (left), then P5–P8 and HEAT |
 | Left | The ESP32-P4-ETH on end: RJ45 down, USB-C up, its BOOT side and the PoE module's overhang toward the left edge |
-| Middle | OLED, BTN and SPARE headers, in the open, where their leads have the case's full height |
+| Middle | OLED, SENS (above OLED), BTN and SPARE headers, in the open, where their leads have the case's full height |
 | Four notches in the edge | Top (between CT2 and P1), two on the right, bottom left: the case's pillars stand in them |
 | 5 × M3 holes | The case's standoffs |
 

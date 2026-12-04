@@ -85,6 +85,27 @@ class EnclosureFitsCarrier(unittest.TestCase):
         self.assertGreaterEqual(scad("ct_hole_d"), 6.0 + 1.0)
         self.assertEqual(scad("ct_axis_h"), 2.5)
 
+    def test_sensor_lead_slot(self):
+        """The slot for the SENS header's lead is in the RJ45 end wall, level with the OLED and SENS headers, in
+        solid wall beside the RJ45 slot, open to the split, and labelled on the cover."""
+        with open(os.path.join(ROOT, "enclosure", "boiler-probes-box.scad")) as f:
+            case = f.read()
+        oled_y = float(re.search(r'"J13", "OLED", 5\.0, ([\d.]+), rot=90', self.src).group(1))
+        sens_y = float(re.search(r"self\.sensor_header\(5\.0, ([\d.]+)\)", self.src).group(1))
+        y, w, h = scad("sens_y"), scad("sens_w"), scad("sens_h")
+        self.assertIs(re.search(r"^sens = (\w+);", case, re.M).group(1) == "true", True)
+        self.assertLess(self.H - sens_y, y)                         # between the two headers (case y = 60 - board y)
+        self.assertLess(y, self.H - oled_y)
+        rj45_slot_end = scad("esp_y") + scad("board_w") + 0.5       # the base's slot for the ESP board's end
+        self.assertGreaterEqual(y - w / 2 - rj45_slot_end, 2.4)     # wall left between the two slots
+        self.assertGreaterEqual(self.H - (y + w / 2), 5.0)          # and to the back corner
+        self.assertGreaterEqual(w, 4 * 1.3)                         # four jumper wires side by side
+        self.assertGreaterEqual(h, 3.0)
+        self.assertEqual(case.count("if (sens) translate([-1, car_y0 + sens_y - sens_w / 2, split - sens_h]) "
+                                    "cube([wall + 2, sens_w, sens_h + 0.01]);"), 1)
+        self.assertEqual(case.count('if (sens) engrave("SENS", 0, car_y0 + sens_y, split + 3.5, "left", 2.8);'), 1)
+        self.assertIn('if (side == "left") translate([0.6, y, z]) rotate([90, 0, -90])', case)
+
 
 class AnalogOption(unittest.TestCase):
     """The case's `ain` option against the board's ANALOG one: the right end moves out by AIN_DX, and a fifth port

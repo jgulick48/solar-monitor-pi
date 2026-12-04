@@ -1,16 +1,12 @@
 ** Drc report for carrier-tht-508.kicad_pcb **
-** Created on 2026-12-03T01:25:02+0000 **
+** Created on 2026-12-04T22:22:13+0000 **
 ** Report includes: Errors, Warnings, Exclusions **
 
-** Found 2 DRC violations **
+** Found 1 DRC violations **
 [starved_thermal]: Thermal relief connection to zone incomplete (layer B.Cu; 2 spokes connected to isolated island)
     Local override; error
     @(0.5000 mm, 0.5000 mm): Zone [GND] on B.Cu, priority 0
-    @(66.3500 mm, 21.1100 mm): PTH pad 18 [GND] of J2
-[starved_thermal]: Thermal relief connection to zone incomplete (layer B.Cu; 2 spokes connected to isolated island)
-    Local override; error
-    @(0.5000 mm, 0.5000 mm): Zone [GND] on B.Cu, priority 0
-    @(54.6600 mm, 35.5000 mm): PTH pad 2 [GND] of R12
+    @(49.5000 mm, 28.5000 mm): PTH pad 2 [GND] of C1
 
 ** Found 0 unconnected pads **
 

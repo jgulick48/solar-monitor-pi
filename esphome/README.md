@@ -80,7 +80,9 @@ The probe ports and HEAT plug in from outside the enclosure; so do the clamps, t
   (CT1) or GPIO17 (CT2), and the tip to the carrier's bias at half of 3.3 V, so the clamp's AC swings around it. Calibrate each
   against a clamp meter: the `calibrate_linear` lines under `sensor:` in `boiler-probes.yaml`.
 - **OLED and button:** a 4-wire female-female lead from the carrier's OLED header (G V SCL SDA, the module's pin
-  order) to the module in the lid, and the lid button on the BTN header (GPIO47 and GND).
+  order) to the module in the lid, and the lid button on the BTN header (GPIO47 and GND). The SENS header beside it
+  has the same four pins, for a temperature and humidity sensor on a lead outside the case; the firmware does not
+  read one yet.
 
 ## Analog inputs (optional)
 

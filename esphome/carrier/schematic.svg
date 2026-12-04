@@ -162,34 +162,50 @@
 <text class="t" x="75" y="810" text-anchor="middle" xml:space="preserve">4</text>
 <polyline class="w" points="90,806 118,806"/>
 <text class="t" x="126" y="810" text-anchor="start" xml:space="preserve">GPIO7  SDA</text>
-<text class="net" x="300" y="714" text-anchor="start" xml:space="preserve">J14  BTN</text>
-<rect class="sym" x="300" y="722" width="30" height="48"/>
-<text class="t" x="315" y="738" text-anchor="middle" xml:space="preserve">1</text>
-<polyline class="w" points="330,734 358,734"/>
-<text class="t" x="366" y="738" text-anchor="start" xml:space="preserve">GPIO47</text>
-<text class="t" x="315" y="762" text-anchor="middle" xml:space="preserve">2</text>
-<polyline class="w" points="330,758 358,758"/>
-<text class="t" x="366" y="762" text-anchor="start" xml:space="preserve">GND</text>
-<text class="net" x="520" y="714" text-anchor="start" xml:space="preserve">J15  SPARE</text>
-<rect class="sym" x="520" y="722" width="30" height="144"/>
-<text class="t" x="535" y="738" text-anchor="middle" xml:space="preserve">1</text>
-<polyline class="w" points="550,734 578,734"/>
-<text class="t" x="586" y="738" text-anchor="start" xml:space="preserve">3V3</text>
-<text class="t" x="535" y="762" text-anchor="middle" xml:space="preserve">2</text>
-<polyline class="w" points="550,758 578,758"/>
-<text class="t" x="586" y="762" text-anchor="start" xml:space="preserve">GND</text>
-<text class="t" x="535" y="786" text-anchor="middle" xml:space="preserve">3</text>
-<polyline class="w" points="550,782 578,782"/>
-<text class="t" x="586" y="786" text-anchor="start" xml:space="preserve">GPIO48</text>
-<text class="t" x="535" y="810" text-anchor="middle" xml:space="preserve">4</text>
-<polyline class="w" points="550,806 578,806"/>
-<text class="t" x="586" y="810" text-anchor="start" xml:space="preserve">GPIO19</text>
-<text class="t" x="535" y="834" text-anchor="middle" xml:space="preserve">5</text>
-<polyline class="w" points="550,830 578,830"/>
-<text class="t" x="586" y="834" text-anchor="start" xml:space="preserve">GPIO18</text>
-<text class="t" x="535" y="858" text-anchor="middle" xml:space="preserve">6</text>
-<polyline class="w" points="550,854 578,854"/>
-<text class="t" x="586" y="858" text-anchor="start" xml:space="preserve">GPIO15</text>
+<text class="net" x="230" y="714" text-anchor="start" xml:space="preserve">J22  SENS</text>
+<rect class="sym" x="230" y="722" width="30" height="96"/>
+<text class="t" x="245" y="738" text-anchor="middle" xml:space="preserve">1</text>
+<polyline class="w" points="260,734 288,734"/>
+<text class="t" x="296" y="738" text-anchor="start" xml:space="preserve">GND</text>
+<text class="t" x="245" y="762" text-anchor="middle" xml:space="preserve">2</text>
+<polyline class="w" points="260,758 288,758"/>
+<text class="t" x="296" y="762" text-anchor="start" xml:space="preserve">3V3</text>
+<text class="t" x="245" y="786" text-anchor="middle" xml:space="preserve">3</text>
+<polyline class="w" points="260,782 288,782"/>
+<text class="t" x="296" y="786" text-anchor="start" xml:space="preserve">GPIO8  SCL</text>
+<text class="t" x="245" y="810" text-anchor="middle" xml:space="preserve">4</text>
+<polyline class="w" points="260,806 288,806"/>
+<text class="t" x="296" y="810" text-anchor="start" xml:space="preserve">GPIO7  SDA</text>
+<text class="s" x="230" y="838" text-anchor="start" xml:space="preserve">J22: the OLED's bus again, for a temperature</text>
+<text class="s" x="230" y="856" text-anchor="start" xml:space="preserve">and humidity sensor on a lead outside the case.</text>
+<text class="net" x="410" y="714" text-anchor="start" xml:space="preserve">J14  BTN</text>
+<rect class="sym" x="410" y="722" width="30" height="48"/>
+<text class="t" x="425" y="738" text-anchor="middle" xml:space="preserve">1</text>
+<polyline class="w" points="440,734 468,734"/>
+<text class="t" x="476" y="738" text-anchor="start" xml:space="preserve">GPIO47</text>
+<text class="t" x="425" y="762" text-anchor="middle" xml:space="preserve">2</text>
+<polyline class="w" points="440,758 468,758"/>
+<text class="t" x="476" y="762" text-anchor="start" xml:space="preserve">GND</text>
+<text class="net" x="580" y="714" text-anchor="start" xml:space="preserve">J15  SPARE</text>
+<rect class="sym" x="580" y="722" width="30" height="144"/>
+<text class="t" x="595" y="738" text-anchor="middle" xml:space="preserve">1</text>
+<polyline class="w" points="610,734 638,734"/>
+<text class="t" x="646" y="738" text-anchor="start" xml:space="preserve">3V3</text>
+<text class="t" x="595" y="762" text-anchor="middle" xml:space="preserve">2</text>
+<polyline class="w" points="610,758 638,758"/>
+<text class="t" x="646" y="762" text-anchor="start" xml:space="preserve">GND</text>
+<text class="t" x="595" y="786" text-anchor="middle" xml:space="preserve">3</text>
+<polyline class="w" points="610,782 638,782"/>
+<text class="t" x="646" y="786" text-anchor="start" xml:space="preserve">GPIO48</text>
+<text class="t" x="595" y="810" text-anchor="middle" xml:space="preserve">4</text>
+<polyline class="w" points="610,806 638,806"/>
+<text class="t" x="646" y="810" text-anchor="start" xml:space="preserve">GPIO19</text>
+<text class="t" x="595" y="834" text-anchor="middle" xml:space="preserve">5</text>
+<polyline class="w" points="610,830 638,830"/>
+<text class="t" x="646" y="834" text-anchor="start" xml:space="preserve">GPIO18</text>
+<text class="t" x="595" y="858" text-anchor="middle" xml:space="preserve">6</text>
+<polyline class="w" points="610,854 638,854"/>
+<text class="t" x="646" y="858" text-anchor="start" xml:space="preserve">GPIO15</text>
 <polyline class="w" points="800,740 800,730"/>
 <line class="plate" x1="790" y1="730" x2="810" y2="730"/>
 <text class="net" x="800" y="724" text-anchor="middle" xml:space="preserve">3V3</text>

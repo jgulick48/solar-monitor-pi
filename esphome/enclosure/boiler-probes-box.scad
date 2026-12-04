@@ -91,6 +91,12 @@ wake_d = 12.2;             // hole for a 12 mm panel-mount button (16.2 for a 16
 wake_depth = 18.0;         // MEASURE: the button's body and lugs below the top (preview only; about 21 mm is free there)
 wake_dy = 0;               // offset from its default place (centred under the OLED window, toward the front)
 
+/* [Opening for a sensor's lead (the carrier's SENS header, J22): a slot in the RJ45 end wall, open to the split] */
+sens = true;
+sens_y = 47.0;             // its centre, carrier y from the front edge: between the OLED and SENS headers (49.5 and 44)
+sens_w = 6.0;              // four jumper wires side by side, or a round cable up to 4 mm
+sens_h = 4.0;              // down from the split: the lead is laid in from above, plugs and all, and the cover closes it
+
 /* [Box] */
 wall = 2.4;                // 3 perimeters at 0.4 mm nozzle x 2
 floor_t = 2.0;
@@ -146,9 +152,10 @@ module rbox(l, w, h, r) {
 }
 
 module engrave(s, x, y, z, side, size = 3.5) {
-    // text 0.6 mm into a wall's outside face; side: "front" (y = 0), "back" (y = out_w), "right" (x = out_l)
+    // text 0.6 mm into a wall's outside face; side: "front" (y = 0), "back" (y = out_w), "left" (x = 0), "right" (x = out_l)
     if (side == "front") translate([x, 0.6, z]) rotate([90, 0, 0]) linear_extrude(1) text(s, size = size, halign = "center", valign = "center");
     if (side == "back") translate([x, out_w - 0.6, z]) rotate([90, 0, 180]) linear_extrude(1) text(s, size = size, halign = "center", valign = "center");
+    if (side == "left") translate([0.6, y, z]) rotate([90, 0, -90]) linear_extrude(1) text(s, size = size, halign = "center", valign = "center");
     if (side == "right") translate([out_l - 0.6, y, z]) rotate([90, 0, 90]) linear_extrude(1) text(s, size = size, halign = "center", valign = "center");
 }
 
@@ -186,6 +193,8 @@ module shell() {
         // (the slot runs just past the split: ending exactly at it left a paper-thin skin across its top)
         translate([-1, esp_y0 - 0.5, esp_z - 0.5]) cube([wall + 2, board_w + 1, split - esp_z + 0.51]);
         translate([-1, esp_y0 + rj45_y - 0.4, esp_z]) cube([wall + 2, rj45_w + 0.8, jack_top - esp_z]);
+        // the sensor lead's slot, beside the RJ45 slot (3 mm of wall between them)
+        if (sens) translate([-1, car_y0 + sens_y - sens_w / 2, split - sens_h]) cube([wall + 2, sens_w, sens_h + 0.01]);
         // probe port windows, open to the split: one per port, front (P1-P4) and back (P5-P8), each just wider than
         // its block. 3.81 mm blocks leave a 2.1 mm post between windows; 5.08 mm ones are wider than the port
         // spacing, so their windows run together into one.
@@ -242,6 +251,7 @@ module labels() {
         engrave(["CT1", "CT2"][i], 0, car_y0 + ct_jack_y[i], car_z + car_t + ct_axis_h - ct_hole_d / 2 - 3, "right", 3);
     engrave("HEAT", 0, car_y0 + heat_c, split + 3.5, "right", 3.5);
     engrave("USB", 0, esp_y0 + board_w / 2, split + 9, "right", 3);
+    if (sens) engrave("SENS", 0, car_y0 + sens_y, split + 3.5, "left", 2.8);    // on the cover, above the slot in the base
     engrave("BOILER PROBES", out_l / 2 + 6, 0, out_h - 7, "front", 4);
 }
 
