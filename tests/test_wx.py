@@ -123,6 +123,62 @@ class View(unittest.TestCase):
         self.put("wx-alerts.json", {"fetched": int(time.time()) - 4 * 3600, "alerts": [{"event": "Old"}]})
         self.assertEqual(wx.view(self.stack, self.site)["alerts"], [])     # stale: not shown
 
+    def test_snow_start(self):
+        def alerts(fc, site=None, **alert):
+            self.put("wx-forecast.json", fc)
+            self.put("wx-alerts.json", {"fetched": int(time.time()), "alerts": [{"event": "Winter Storm Watch", **alert}]})
+            return wx.view(self.stack, site or self.site)["alerts"][0]
+        soon = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)).replace(hour=2, minute=0, second=0, microsecond=0)
+        local = soon.astimezone(dt.timezone(dt.timedelta(hours=-5)))            # as the Weather Service gives it
+        site = {**self.site, "time_zone": "Etc/GMT+5"}                    # UTC-5 all year
+        # the alert's onset, in the site's time
+        a = alerts(forecast(), site, onset=local.isoformat(), ends="x")
+        self.assertEqual(a["snow_from"], local.strftime("%a %-I %p"))
+        self.assertEqual(a["ends"], "x")
+        self.assertEqual(alerts(forecast(), {**site, "clock": "24"}, onset=local.isoformat())["snow_from"][4:], "21:00")
+        self.assertEqual(alerts(forecast(), site, onset=local.replace(minute=30).isoformat())["snow_from"][-8:], " 9:30 PM")
+        # no onset (or it has passed): the forecast's first hour of snow, past the 12 hours the page shows
+        fc = forecast()
+        self.assertNotIn("snow_from", alerts(fc, onset=""))
+        fc["hourly"]["weather_code"][-2:] = [73, 75]                         # Sun 10:00 and 11:00
+        self.assertEqual(alerts(fc, onset="")["snow_from"], "Sun 10 AM")
+        self.assertEqual(alerts(fc, onset="2020-01-01T00:00:00-05:00")["snow_from"], "Sun 10 AM")
+        self.assertEqual(alerts(fc)["snow_from"], "Sun 10 AM")               # an alerts file from before the update
+        fc["hourly"]["weather_code"][0] = 71                                 # 14:00, before now: not a start
+        self.assertEqual(alerts(fc, onset="")["snow_from"], "Sun 10 AM")
+        # snowing now: nothing to add; nor on an alert that isn't about snow
+        fc["current"]["weather_code"] = 73
+        self.assertNotIn("snow_from", alerts(fc, onset=local.isoformat()))
+        self.assertNotIn("snow_from", alerts(forecast(), event="High Wind Watch", onset=local.isoformat()))
+
+    def test_snow_amount(self):
+        def alert(fc, site=None, **alert):
+            self.put("wx-forecast.json", fc)
+            self.put("wx-alerts.json", {"fetched": int(time.time()), "alerts": [{"event": "Winter Storm Warning", **alert}]})
+            return wx.view(self.stack, site or self.site)["alerts"][0]
+        fc = forecast()                                                      # hours 14:00 Sat .. 11:00 Sun, now 16:15
+        n = len(fc["hourly"]["time"])
+        self.assertNotIn("snow_amount", alert(fc))                           # a forecast from before the update
+        fc["utc_offset_seconds"] = -5 * 3600
+        fc["hourly"]["snowfall"] = [9, 9, 9] + [0.5] * 4 + [None] + [1.25] * (n - 8)   # 14:00-16:00 have fallen
+        a = alert(fc)
+        self.assertEqual(a["snow_amount"], "about 20 in")                    # 4 x 0.5 + 14 x 1.25 = 19.5
+        self.assertNotIn("snow_from", a)                                     # no snow hour in the codes, no onset
+        # only up to the alert's end: 20:00 local takes the hours ending 17:00-20:00
+        self.assertEqual(alert(fc, ends="2026-11-21T20:00:00-05:00")["snow_amount"], "about 2 in")
+        self.assertEqual(alert(fc, ends="2026-11-21T17:00:00-05:00")["snow_amount"], "under 1 in")
+        self.assertNotIn("snowing", a)
+        fc["current"]["weather_code"] = 75
+        self.assertTrue(alert(fc)["snowing"])                                # the page then says "... more"
+        fc["current"]["weather_code"] = 3
+        fc["hourly"]["snowfall"] = [0] * n
+        self.assertNotIn("snow_amount", alert(fc))
+        m = forecast(us=False)
+        m["hourly"]["snowfall"] = [0.7] * n
+        self.assertEqual(alert(m, {"units": "metric"})["snow_amount"], "about 13 cm")     # 19 hours x 0.7
+        fc["hourly"]["snowfall"] = [2] * n
+        self.assertNotIn("snow_amount", alert(fc, event="High Wind Warning"))
+
 
 class Stations(unittest.TestCase):
     def test_ecowitt(self):
