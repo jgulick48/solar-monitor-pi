@@ -305,6 +305,14 @@
         "pattern": "3V3"
       },
       {
+        "netclass": "Power",
+        "pattern": "5V"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "24V"
+      },
+      {
         "netclass": "AC24",
         "pattern": "HC_A"
       },

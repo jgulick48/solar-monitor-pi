@@ -30,7 +30,7 @@ class Schematic(unittest.TestCase):
 
     def test_every_part_is_named(self):
         texts = " | ".join(e.text for e in ET.fromstring(read("schematic.svg")).iter("{http://www.w3.org/2000/svg}text"))
-        for ref in ["U1", "C1", "C2", "C3"] + [f"R{i}" for i in range(1, 13)] + [f"J{i}" for i in range(1, 17)]:
+        for ref in ["U1", "C1", "C2", "C3"] + [f"R{i}" for i in range(1, 13)] + [f"J{i}" for i in range(1, 17)] + ["J22"]:
             self.assertRegex(texts, rf"\b{ref}\b", ref)            # P2 to P8's blocks and pull-ups: in the ports table
         self.assertIn("README.md", os.listdir(CARRIER))
         self.assertIn("](schematic.svg)", read("README.md"))
@@ -56,7 +56,13 @@ class Schematic(unittest.TestCase):
         self.assertEqual(len(re.findall(r'capacitor\("C2", "10uF", [^"\n]+"BIAS", "GND"', board)), 4)
         self.assertEqual(len(re.findall(r'capacitor\("C3", "100nF", [^"\n]+"3V3", "GND"', board)), 4)
         self.assertEqual(board.count('{"S": gpio, "T": "BIAS"}'), 2)
-        self.assertEqual(board.count('nets={"1": "GND", "2": "3V3", "3": "SCL_GPIO8", "4": "SDA_GPIO7"}'), 2)
+        # the OLED's header on both layouts, and the sensor header J22: the same four nets in the same order
+        self.assertEqual(board.count('nets={"1": "GND", "2": "3V3", "3": "SCL_GPIO8", "4": "SDA_GPIO7"}'), 3)
+        self.assertEqual(board.count('"PinHeader_1x04_P2.54mm_Vertical", "J22", "SENS", x, y, rot=90,'), 1)
+        self.assertEqual(board.count('self.header_labels("J22", "SENS", ("G", "V", "SCL", "SDA"))'), 1)
+        self.assertEqual(len(re.findall(r"self\.sensor_header\(\d", board)), 2)             # box and DIN
+        self.assertEqual(board.count('for ref in ("J13", "J14", "J15", "J22"):'), 2)     # kept clear of the ESP board
+        self.assertIn("J22  SENS", svg)
         self.assertEqual(board.count('nets={"1": "BTN_GPIO47", "2": "GND"}'), 2)
         self.assertEqual(board.count('nets={"1": "3V3", "2": "GND", "3": "GPIO48", "4": "GPIO19", "5": "GPIO18", "6": "GPIO15"}'), 2)
         for value in ("R9  10 kΩ", "R10  47 kΩ", "C1  1 µF", "R1  4.7 kΩ", "R11  10 kΩ", "R12  10 kΩ", "C2  10 µF",

@@ -366,6 +366,14 @@ class Board:
             xs = [x for x, _y in pads.values()]
             self.text(name, (min(xs) + max(xs)) / 2, ys[0] - 3.5, 0.8)
 
+    def sensor_header(self, x, y):
+        """J22 "SENS": a second header on the OLED's I2C bus, in the OLED header's pin order, for a temperature and
+        humidity sensor (an SHT4x or SHT31 module) on a lead outside the case: inside, the boards' own heat would
+        spoil its reading. Pin 1 (G) at (x, y), the pins toward +x."""
+        self.add("Connector_PinHeader_2.54mm", "PinHeader_1x04_P2.54mm_Vertical", "J22", "SENS", x, y, rot=90,
+                 nets={"1": "GND", "2": "3V3", "3": "SCL_GPIO8", "4": "SDA_GPIO7"}).Reference().SetVisible(False)
+        self.header_labels("J22", "SENS", ("G", "V", "SCL", "SDA"))
+
     # ------------------------------------------------------------------ the analog option
     def shunt(self, ref, x, y, n1, n2):
         """An input's shunt: a through-hole 0.1 % part on every board (its legs bent 7.62 mm apart)."""
@@ -616,13 +624,14 @@ class Board:
         self.add("Connector_PinHeader_2.54mm", "PinHeader_1x04_P2.54mm_Vertical", "J13", "OLED", 50.0, 40.0, rot=90,
                  nets={"1": "GND", "2": "3V3", "3": "SCL_GPIO8", "4": "SDA_GPIO7"}).Reference().SetVisible(False)
         self.header_labels("J13", "OLED", ("G", "V", "SCL", "SDA"))
+        self.sensor_header(50.0, 30.0)          # above the OLED's (and the title on the back): left of the OLED module
         self.add("Connector_PinHeader_2.54mm", "PinHeader_1x02_P2.54mm_Vertical", "J14", "BTN", 50.0, 48.5, rot=90,
                  nets={"1": "BTN_GPIO47", "2": "GND"}).Reference().SetVisible(False)
         self.header_labels("J14", "BTN", ("47", "G"))
         self.add("Connector_PinHeader_2.54mm", "PinHeader_2x03_P2.54mm_Vertical", "J15", "SPARE", 66.0, 47.04, rot=90,
                  nets={"1": "3V3", "2": "GND", "3": "GPIO48", "4": "GPIO19", "5": "GPIO18", "6": "GPIO15"}).Reference().SetVisible(False)
         self.header_labels("J15", "", ("3V3", "GND", "48", "19", "18", "15"))
-        for ref in ("J13", "J14", "J15"):       # Dupont leads are taller than the room under the ESP board
+        for ref in ("J13", "J14", "J15", "J22"):       # Dupont leads are taller than the room under the ESP board
             fp = next(f for f in self.b.GetFootprints() if f.GetReference() == ref)
             for pad in fp.Pads():
                 if pcbnew.ToMM(pad.GetPosition().x) < DIN_ESP_X0 + ESP_W + 2 + 1.27:
@@ -745,6 +754,7 @@ class Board:
         self.add("Connector_PinHeader_2.54mm", "PinHeader_1x04_P2.54mm_Vertical", "J13", "OLED", 5.0, 10.5, rot=90,
                  nets={"1": "GND", "2": "3V3", "3": "SCL_GPIO8", "4": "SDA_GPIO7"}).Reference().SetVisible(False)
         self.header_labels("J13", "OLED", ("G", "V", "SCL", "SDA"))
+        self.sensor_header(5.0, 16.0)           # below the OLED's
         self.add("Connector_PinHeader_2.54mm", "PinHeader_1x02_P2.54mm_Vertical", "J14", "BTN", 10.5, 53.0, rot=90,
                  nets={"1": "BTN_GPIO47", "2": "GND"}).Reference().SetVisible(False)
         self.header_labels("J14", "BTN", ("47", "G"))
@@ -753,7 +763,7 @@ class Board:
         # rotated, the header's odd pins (1 = 3V3, square) are the lower row and its even pins the upper row
         self.header_labels("J15", "", ("3V3", "GND", "48", "19", "18", "15"))
         # the headers take Dupont leads, taller than the 11 mm under the ESP board: keep them 2 mm clear of its outline
-        for ref in ("J13", "J14", "J15"):
+        for ref in ("J13", "J14", "J15", "J22"):
             fp = next(f for f in self.b.GetFootprints() if f.GetReference() == ref)
             for pad in fp.Pads():
                 py = pcbnew.ToMM(pad.GetPosition().y)

@@ -1,24 +1,20 @@
 ** Drc report for carrier-tht-ain-508.kicad_pcb **
-** Created on 2026-12-04T22:01:43+0000 **
+** Created on 2026-12-04T22:32:22+0000 **
 ** Report includes: Errors, Warnings, Exclusions **
 
-** Found 5 DRC violations **
+** Found 4 DRC violations **
+[starved_thermal]: Thermal relief connection to zone incomplete (layer B.Cu; 1 spokes connected to isolated island)
+    Local override; error
+    @(0.5000 mm, 0.5000 mm): Zone [GND] on B.Cu, priority 0
+    @(68.6200 mm, 29.5400 mm): PTH pad 3 [GND] of U1
 [starved_thermal]: Thermal relief connection to zone incomplete (layer B.Cu; zone min spoke count 2; actual 1)
     Local override; error
     @(0.5000 mm, 0.5000 mm): Zone [GND] on B.Cu, priority 0
-    @(53.6500 mm, 21.1100 mm): PTH pad 13 [GND] of J2
-[starved_thermal]: Thermal relief connection to zone incomplete (layer B.Cu; 3 spokes connected to isolated island)
+    @(72.0000 mm, 32.0000 mm): PTH pad 2 [GND] of C3
+[starved_thermal]: Thermal relief connection to zone incomplete (layer B.Cu; 1 spokes connected to isolated island)
     Local override; error
     @(0.5000 mm, 0.5000 mm): Zone [GND] on B.Cu, priority 0
-    @(28.2500 mm, 38.8900 mm): PTH pad 3 [GND] of J1
-[starved_thermal]: Thermal relief connection to zone incomplete (layer B.Cu; 2 spokes connected to isolated island)
-    Local override; error
-    @(0.5000 mm, 0.5000 mm): Zone [GND] on B.Cu, priority 0
-    @(53.6500 mm, 38.8900 mm): PTH pad 13 [GND] of J1
-[starved_thermal]: Thermal relief connection to zone incomplete (layer B.Cu; 2 spokes connected to isolated island)
-    Local override; error
-    @(0.5000 mm, 0.5000 mm): Zone [GND] on B.Cu, priority 0
-    @(83.1900 mm, 16.9000 mm): PTH pad 2 [GND] of J21
+    @(86.9000 mm, 26.2000 mm): PTH pad 2 [GND] of C4
 [lib_footprint_issues]: The current configuration does not include the footprint library 'carrier'.
     Local override; warning
     @(87.0000 mm, 36.5000 mm): Footprint U2

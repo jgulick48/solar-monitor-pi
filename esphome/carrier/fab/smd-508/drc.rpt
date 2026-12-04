@@ -1,12 +1,8 @@
 ** Drc report for carrier-smd-508.kicad_pcb **
-** Created on 2026-12-03T01:25:35+0000 **
+** Created on 2026-12-04T22:22:26+0000 **
 ** Report includes: Errors, Warnings, Exclusions **
 
-** Found 1 DRC violations **
-[starved_thermal]: Thermal relief connection to zone incomplete (layer B.Cu; 1 spokes connected to isolated island)
-    Local override; error
-    @(0.5000 mm, 0.5000 mm): Zone [GND] on B.Cu, priority 0
-    @(66.3500 mm, 21.1100 mm): PTH pad 18 [GND] of J2
+** Found 0 DRC violations **
 
 ** Found 0 unconnected pads **
 
