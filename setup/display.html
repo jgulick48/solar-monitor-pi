@@ -452,7 +452,8 @@ async function tick(){
   for(const a of (d.weather&&d.weather.alerts)||[]){         // National Weather Service alerts
     const until=a.ends?new Date(a.ends):null;
     notes.unshift({level:/Extreme|Severe/.test(a.severity)?"bad":"warn",
-      text:a.event+(until&&!isNaN(until)?" until "+until.toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit"}):"")});
+      text:a.event+(a.snow_from?": snow from "+a.snow_from:"")+      // when the snow is expected to start (wx.py)
+        (until&&!isNaN(until)?(a.snow_from?", until ":" until ")+until.toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit"}):"")});
   }
   $("notes").innerHTML="";for(const a of notes){const e=document.createElement("div");e.className="note "+(a.level||"");e.textContent=a.text;$("notes").appendChild(e)}
   fitPanels();        // after the notes: they take height from the panel

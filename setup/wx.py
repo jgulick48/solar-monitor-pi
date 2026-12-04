@@ -8,7 +8,8 @@
   * In the US, National Weather Service alerts for the site (api.weather.gov, every 10 minutes) into
     state/wx-alerts.json; outside the US the request just finds nothing.
 
-view() turns these into what the page shows.
+view() turns these into what the page shows. An alert about snow (a winter storm watch) also says when the snow is
+expected to start.
 """
 import datetime as dt
 import json
@@ -35,6 +36,8 @@ CODES = {0: ("Clear", "clear"), 1: ("Mostly clear", "clear"), 2: ("Partly cloudy
          77: ("Snow grains", "snow"), 80: ("Showers", "rain"), 81: ("Showers", "rain"), 82: ("Heavy showers", "rain"),
          85: ("Snow showers", "snow"), 86: ("Heavy snow showers", "snow"), 95: ("Thunderstorms", "thunder"),
          96: ("Thunderstorms, hail", "thunder"), 99: ("Thunderstorms, hail", "thunder")}
+SNOW_CODES = {71, 73, 75, 77, 85, 86}
+SNOW_EVENTS = ("winter storm", "winter weather", "blizzard", "snow")          # the alerts that are about snow
 COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
 
 
@@ -96,7 +99,7 @@ def fetch_alerts(stack):
         for f in d.get("features") or []:
             p = f.get("properties") or {}
             out.append({"event": p.get("event", "Alert"), "severity": p.get("severity", ""), "headline": p.get("headline", ""),
-                        "ends": p.get("ends") or p.get("expires") or ""})
+                        "onset": p.get("onset") or "", "ends": p.get("ends") or p.get("expires") or ""})
     except urllib.error.HTTPError as e:
         if e.code not in (400, 404):
             raise
@@ -216,7 +219,40 @@ def view(stack, site, now=None):
         out_now["uv_max"] = (dd.get("uv_index_max") or [None])[0]
     al = ss.load_json(path(stack, "wx-alerts.json"), {})
     alerts = al.get("alerts") if now_ts - al.get("fetched", 0) < 3 * 3600 else []
-    return {"now": out_now, "hours": hours, "days": days, "alerts": alerts or [], "units": units(site)}
+    alerts = [snow_start(a, site, fc, now_ts) for a in alerts or []]
+    return {"now": out_now, "hours": hours, "days": days, "alerts": alerts, "units": units(site)}
+
+
+def snow_start(alert, site, fc, now_ts):
+    """The alert, with "snow_from" ("Fri 9 PM") on one about snow that hasn't started: when the Weather Service
+    expects it (the alert's onset), else the first hour of snow in the forecast. Nothing once it is snowing."""
+    if not any(w in (alert.get("event") or "").lower() for w in SNOW_EVENTS):
+        return alert
+    cur = fc.get("current") or {}
+    if cur.get("weather_code") in SNOW_CODES:
+        return alert
+    start = None
+    try:
+        onset = dt.datetime.fromisoformat(alert.get("onset") or "")
+        if onset.tzinfo and onset.timestamp() > now_ts:
+            try:
+                onset = onset.astimezone(zoneinfo.ZoneInfo(site.get("time_zone") or ""))
+            except (zoneinfo.ZoneInfoNotFoundError, ValueError, OSError):
+                pass                                     # the alert's own offset is the site's local time
+            start = onset
+    except ValueError:
+        pass
+    if start is None:                                    # no onset, or it has passed and the snow hasn't come
+        h = fc.get("hourly") or {}
+        cur_hour = (cur.get("time") or "")[:13]
+        for t, c in zip(h.get("time") or [], h.get("weather_code") or []):
+            if t[:13] > cur_hour and c in SNOW_CODES:
+                start = dt.datetime.fromisoformat(t)
+                break
+    if start is None:
+        return alert
+    clock = ("%-I %p" if not start.minute else "%-I:%M %p") if h12(site) else "%H:%M"
+    return {**alert, "snow_from": start.strftime("%a " + clock)}
 
 
 def _r(d, k, i):

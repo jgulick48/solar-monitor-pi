@@ -123,6 +123,34 @@ class View(unittest.TestCase):
         self.put("wx-alerts.json", {"fetched": int(time.time()) - 4 * 3600, "alerts": [{"event": "Old"}]})
         self.assertEqual(wx.view(self.stack, self.site)["alerts"], [])     # stale: not shown
 
+    def test_snow_start(self):
+        def alerts(fc, site=None, **alert):
+            self.put("wx-forecast.json", fc)
+            self.put("wx-alerts.json", {"fetched": int(time.time()), "alerts": [{"event": "Winter Storm Watch", **alert}]})
+            return wx.view(self.stack, site or self.site)["alerts"][0]
+        soon = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)).replace(hour=2, minute=0, second=0, microsecond=0)
+        local = soon.astimezone(dt.timezone(dt.timedelta(hours=-5)))            # as the Weather Service gives it
+        site = {**self.site, "time_zone": "Etc/GMT+5"}                    # UTC-5 all year
+        # the alert's onset, in the site's time
+        a = alerts(forecast(), site, onset=local.isoformat(), ends="x")
+        self.assertEqual(a["snow_from"], local.strftime("%a %-I %p"))
+        self.assertEqual(a["ends"], "x")
+        self.assertEqual(alerts(forecast(), {**site, "clock": "24"}, onset=local.isoformat())["snow_from"][4:], "21:00")
+        self.assertEqual(alerts(forecast(), site, onset=local.replace(minute=30).isoformat())["snow_from"][-8:], " 9:30 PM")
+        # no onset (or it has passed): the forecast's first hour of snow, past the 12 hours the page shows
+        fc = forecast()
+        self.assertNotIn("snow_from", alerts(fc, onset=""))
+        fc["hourly"]["weather_code"][-2:] = [73, 75]                         # Sun 10:00 and 11:00
+        self.assertEqual(alerts(fc, onset="")["snow_from"], "Sun 10 AM")
+        self.assertEqual(alerts(fc, onset="2020-01-01T00:00:00-05:00")["snow_from"], "Sun 10 AM")
+        self.assertEqual(alerts(fc)["snow_from"], "Sun 10 AM")               # an alerts file from before the update
+        fc["hourly"]["weather_code"][0] = 71                                 # 14:00, before now: not a start
+        self.assertEqual(alerts(fc, onset="")["snow_from"], "Sun 10 AM")
+        # snowing now: nothing to add; nor on an alert that isn't about snow
+        fc["current"]["weather_code"] = 73
+        self.assertNotIn("snow_from", alerts(fc, onset=local.isoformat()))
+        self.assertNotIn("snow_from", alerts(forecast(), event="High Wind Watch", onset=local.isoformat()))
+
 
 class Stations(unittest.TestCase):
     def test_ecowitt(self):

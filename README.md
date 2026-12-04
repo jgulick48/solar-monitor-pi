@@ -129,7 +129,10 @@ how many forecast days and how fast they page are under *Weather on the screen*)
 days (high/low, rain chance, wind) and, where there's room, the next 12 hours. The forecast comes from Open-Meteo (free,
 no key; every 30 minutes); a weather station set up on the setup page (Ecowitt, Tempest, WeatherLink, or pushing to
 the box) supplies "now" with its own readings, wind included. In the US, National Weather Service alerts for the site
-(every 10 minutes) appear with the other notes, red for severe ones. If the panel doesn't fit the screen (long notes, a
+(every 10 minutes) appear with the other notes, red for severe ones. One about snow (a winter storm watch or warning,
+a blizzard warning, a snow advisory) also says when the snow is expected to start, until it does: "Winter Storm Watch:
+snow from Fri 9 PM, until Sat 7:00 AM". That is the Weather Service's own start time for the alert, or, without one,
+the first hour of snow in the 7-day forecast. If the panel doesn't fit the screen (long notes, a
 small screen), the hourly row is left out first.
 
 **When the screen is on** (setup page, *Screen*): always; during **on-hours** (up to four lines such as
