@@ -110,6 +110,26 @@ class DinCaseFitsDinCarrier(unittest.TestCase):
             for nx0, ny0, nx1, ny1 in c["DIN_NOTCHES"]:
                 self.assertFalse(ax0 < nx1 and nx0 < ax1 and ay0 < ny1 and ny0 < ay1, ((ax0, ay0, ax1, ay1), (nx0, ny0)))
 
+    def test_corner_ledge(self):
+        """The ledge under the bottom right corner is as tall as the standoffs and stops short of the solder pads of
+        the block at that end (HEAT, or A2 on the analog board), for both block sizes: the pads are 3.6 mm long,
+        toward the edge. No standoff or pillar is in its way."""
+        c = self.c
+        with open(os.path.join(ROOT, "enclosure", "boiler-probes-din.scad")) as f:
+            case = f.read()
+        self.assertIs(re.search(r"^ledge = (\w+);", case, re.M).group(1) == "true", True)
+        pad_end = max(c["DIN_H"] - c["TERM_IN"], c["DIN_H"] - c["TERM_508_IN"]) + 3.6 / 2
+        self.assertGreaterEqual(c["DIN_H"] - scad("ledge_in") - pad_end, 1.0)
+        self.assertGreaterEqual(scad("ledge_in"), 3.0)
+        self.assertGreaterEqual(scad("ledge_len"), 8.0)
+        x0, y0 = c["DIN_W"] - scad("ledge_len"), c["DIN_H"] - scad("ledge_in")
+        for x, y in c["DIN_HOLES"]:
+            self.assertFalse(x > x0 - 4 and y > y0 - 4)
+        for _px0, _py0, px1, py1 in scad("pillars"):
+            self.assertFalse(px1 > x0 and py1 > y0)
+        self.assertEqual(case.count("if (ledge) translate([bx(car_len - ledge_len), wall - 0.01, floor_t - 0.01])\n"
+                                    "                cube([ledge_len + gap + 0.01, gap + ledge_in + 0.01, car_under + 0.01]);"), 1)
+
     def test_sensor_lead_slot(self):
         """The slot for the SENS header's lead is in the top wall right of the last port's window (P4's, or A1's with
         the analog option, where it moves out with the board's end), in solid wall, and labelled on the front."""

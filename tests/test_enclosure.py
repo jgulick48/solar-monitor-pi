@@ -85,6 +85,22 @@ class EnclosureFitsCarrier(unittest.TestCase):
         self.assertGreaterEqual(scad("ct_hole_d"), 6.0 + 1.0)
         self.assertEqual(scad("ct_axis_h"), 2.5)
 
+    def test_corner_ledge(self):
+        """The ledge under the front right corner (the one without a mounting hole) is as tall as the standoffs and
+        stops short of HEAT's solder pads, for both block sizes. The pads are 3.6 mm long, across the board's edge."""
+        c = self.c
+        with open(os.path.join(ROOT, "enclosure", "boiler-probes-box.scad")) as f:
+            case = f.read()
+        self.assertIs(re.search(r"^ledge = (\w+);", case, re.M).group(1) == "true", True)
+        self.assertFalse(any(x > 90 and y > 50 for x, y in c["HOLES"]))       # no hole in that corner (board y: from the back)
+        term_in, term_508_in = c["TERM_BODY"][3] - 0.6, c["TERM_508_BODY"][3] - 0.6       # TERM_IN, TERM_508_IN
+        pad_end = max(c["W"] - term_in, c["W"] - term_508_in + c["BOX_HEAT_OUT_508"]) + 3.6 / 2
+        self.assertGreaterEqual(c["W"] - scad("ledge_in") - pad_end, 1.0)
+        self.assertGreaterEqual(scad("ledge_in"), 3.0)              # enough to rest on
+        self.assertGreaterEqual(scad("ledge_len"), 8.0)
+        self.assertEqual(case.count("if (ledge) translate([car_x0 + car_le - ledge_in, wall - 0.01, floor_t - 0.01])\n"
+                                    "                cube([ledge_in + gap + 0.02, gap + ledge_len + 0.01, car_under + 0.01]);"), 1)
+
     def test_sensor_lead_slot(self):
         """The slot for the SENS header's lead is in the RJ45 end wall, level with the OLED and SENS headers, in
         solid wall beside the RJ45 slot, open to the split, and labelled on the cover."""

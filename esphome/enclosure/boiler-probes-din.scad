@@ -94,6 +94,11 @@ sens_x = 105.0;            // its centre, board x: right of P4's window. With ai
 sens_w = 6.0;              // four jumper wires side by side, or a round cable up to 4 mm
 sens_h = 4.0;              // back from the split: the lead is laid in from the front, plugs and all, and the cover closes it
 
+/* [Support under the carrier's bottom right corner: no standoff is near it (HEAT's block, or A2's, is at that end)] */
+ledge = true;
+ledge_in = 4.2;            // how far it reaches under the carrier from its bottom edge: 1.4 mm short of the blocks' solder pads
+ledge_len = 10.0;          // along the bottom edge, from the right corner
+
 /* [Box] */
 wall = 2.4;
 floor_t = 2.0;
@@ -228,6 +233,9 @@ module shell() {
                 cylinder(d = 6.5, h = car_under + 0.01);
                 cylinder(d = 2.6, h = car_under + 1);
             }
+            // the ledge under the bottom right corner: the carrier rests on it (no screw), level with the standoffs
+            if (ledge) translate([bx(car_len - ledge_len), wall - 0.01, floor_t - 0.01])
+                cube([ledge_len + gap + 0.01, gap + ledge_in + 0.01, car_under + 0.01]);
             // pillars: narrower behind the split where the ESP board passes, full size in front of it
             for (i = [0 : len(use_pillars) - 1]) {
                 pillar_block(use_pillars[i], use_pillars[i][2], floor_t - 0.01, split);

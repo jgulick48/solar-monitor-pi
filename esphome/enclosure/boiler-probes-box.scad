@@ -97,6 +97,11 @@ sens_y = 47.0;             // its centre, carrier y from the front edge: between
 sens_w = 6.0;              // four jumper wires side by side, or a round cable up to 4 mm
 sens_h = 4.0;              // down from the split: the lead is laid in from above, plugs and all, and the cover closes it
 
+/* [Support under the carrier's front right corner: the one corner with no mounting hole (HEAT's block fills it)] */
+ledge = true;
+ledge_in = 4.2;            // how far it reaches under the carrier from its right edge: 1.4 mm short of HEAT's solder pads
+ledge_len = 10.0;          // along the right edge, from the front corner
+
 /* [Box] */
 wall = 2.4;                // 3 perimeters at 0.4 mm nozzle x 2
 floor_t = 2.0;
@@ -180,6 +185,9 @@ module shell() {
                 cylinder(d = 6.5, h = car_under + 0.01);
                 cylinder(d = 2.6, h = car_under + 1);
             }
+            // the ledge under the front right corner: the carrier rests on it (no screw), level with the standoffs
+            if (ledge) translate([car_x0 + car_le - ledge_in, wall - 0.01, floor_t - 0.01])
+                cube([ledge_in + gap + 0.02, gap + ledge_len + 0.01, car_under + 0.01]);
             // OLED posts under the top: the module's glass rests just behind the window (M2 self-tapping screws)
             if (oled)
                 for (dx = [-oled_holes[0] / 2, oled_holes[0] / 2], dy = [-oled_holes[1] / 2, oled_holes[1] / 2])

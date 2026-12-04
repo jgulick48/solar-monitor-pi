@@ -24,7 +24,9 @@ buttons and the PoE module. They're in OpenSCAD's preview only, never in the STL
 
 ## How it fits together
 
-- **Carrier board:** sits on four M3 standoffs (5 mm, for the through-hole pins underneath).
+- **Carrier board:** sits on four M3 standoffs (5 mm, for the through-hole pins underneath). Its front right corner
+  has no mounting hole (HEAT's block fills it), so a **ledge** in the base, as tall as the standoffs, holds that
+  corner up when a plug is pushed into HEAT or the port beside it. The carrier only rests on it: no screw.
 - **Sensor lead:** a slot 6 mm wide and 4 mm deep in the base's RJ45 end wall, open at the top and marked SENS on
   the cover above it, lets out the lead of a temperature and humidity sensor on the carrier's SENS header (J22),
   which is just inside. Lay the lead in before fitting the cover, which closes the slot; it takes four jumper wires
@@ -84,6 +86,8 @@ modules), 93.4 mm high, 45.2 mm deep, plus 5.5 mm behind for the rail.
 - **Sensor lead:** the same 6 × 4 mm slot is in the top wall, right of P4's window (right of A1's on the analog
   case), marked SENS on the front, for the lead from the carrier's SENS header (J22). The sides stay closed, so
   other modules can still sit against the case.
+- **Corner ledge:** the carrier's bottom right corner is far from any standoff, so a ledge in the base holds it up
+  under HEAT's block (A2's on the analog case). The carrier only rests on it.
 - **Analog option:** for the DIN carrier built with the analog option (the `din-*-ain` boards, 127.5 mm long, with
   ports A1 on top and A2 on the bottom, an ADS1115 module and the DC-DC module), print the base and cover whose
   names have `-ain`: `din-base-ain.stl` (or `din-base-ain-508.stl` for 5.08 mm blocks), `din-cover-ain.stl` and, for
