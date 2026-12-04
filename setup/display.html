@@ -77,8 +77,10 @@ padding:calc(var(--u)*.8) calc(var(--u)*1);min-height:calc(var(--u)*7);border-le
 #rotdots{display:none;justify-content:center;gap:calc(var(--u)*.35);margin-top:calc(var(--u)*-.6)}#rotdots.on{display:flex}
 #rotdots b{width:calc(var(--u)*.45);height:calc(var(--u)*.45);border-radius:50%;background:var(--line)}#rotdots b.on{background:var(--muted)}
 #rotdots b.warn{background:var(--warn)}#rotdots b.bad{background:var(--bad)}
-#notes{display:flex;flex-direction:column;gap:calc(var(--u)*.6)}
-.note{border-radius:12px;padding:calc(var(--u)*.8) calc(var(--u)*1.1);font-size:calc(var(--u)*1.25);background:var(--panel);border-left:calc(var(--u)*.5) solid var(--muted)}
+/* --ns: the notes' size, made smaller when they don't fit the screen; then the chart (or module panel) goes too (fitNotes) */
+#notes{display:flex;flex-direction:column;gap:calc(var(--u)*.6*var(--ns,1))}
+#info.nopanel #chart,#info.nopanel #mpanel,#info.nopanel #rotdots{display:none !important}
+.note{border-radius:12px;padding:calc(var(--u)*.8*var(--ns,1)) calc(var(--u)*1.1);font-size:calc(var(--u)*1.25*var(--ns,1));background:var(--panel);border-left:calc(var(--u)*.5) solid var(--muted)}
 .note.warn{border-left-color:var(--warn);background:#2a1d12}.note.bad{border-left-color:var(--bad);background:#2e1414}.note.ok{border-left-color:var(--batt)}
 #foot{color:var(--muted);font-size:calc(var(--u)*.9);display:flex;justify-content:space-between}
 #blank{position:fixed;inset:0;background:#000;display:none;z-index:9}
@@ -370,7 +372,7 @@ function fitTiles(box,g){
   }
 }
 function fitPanels(){ fitTiles($("mtiles"),$("mtiles")); fitTiles($("mpanel"),$("mpanel").querySelector(".g")); }
-addEventListener("resize",fitPanels);
+addEventListener("resize",fitPanels);addEventListener("resize",()=>fitNotes());
 function panelsFrom(d){
   const panels=d.panels||[], main=panels.find(p=>p.id===d.main);
   mainId=main?main.id:"solar"; rotSecs=Math.max(5,+d.panel_s||15);
@@ -460,9 +462,19 @@ async function tick(){
   $("notes").innerHTML="";for(const a of notes){const e=document.createElement("div");e.className="note "+(a.level||"");e.textContent=a.text;$("notes").appendChild(e)}
   fitPanels();        // after the notes: they take height from the panel
   const age=n.age; $("upd").textContent=age==null?"No inverter data":"Inverter data "+(age<90?"live":Math.round(age/60)+" min old");
-  // too much for the screen (long notes, a small screen): the hourly weather row goes first
-  $("wx").classList.remove("tight");
-  if($("info").scrollHeight>$("info").clientHeight+2)$("wx").classList.add("tight");
+  fitNotes();
+}
+// Too much for the screen (long notes, a small screen), in this order until it fits: the hourly weather row goes;
+// the notes get smaller (to 85%); the chart or module panel goes, and the notes are as large as then fits (60% at least).
+function fitNotes(){
+  const info=$("info"), over=()=>info.scrollHeight>info.clientHeight+2;
+  const shrink=to=>{ let s=1; info.style.setProperty("--ns",s);
+    while(over()&&s>to+.001){ s=Math.round((s-.05)*100)/100; info.style.setProperty("--ns",s); } };
+  $("wx").classList.remove("tight"); info.classList.remove("nopanel"); info.style.setProperty("--ns",1);
+  if(!over())return;
+  $("wx").classList.add("tight"); shrink(.85);
+  if(over()){ info.classList.add("nopanel"); shrink(.6); }
+  fitPanels();        // smaller notes gave the panel height
 }
 // Burn-in protection. Every 20 minutes one of four layouts, picked from the clock (so a reload keeps it):
 // cameras left or right (without cameras: tiles in order or reversed) x info panel top-down or flipped.

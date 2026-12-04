@@ -134,7 +134,8 @@ a blizzard warning, a snow advisory) also says when the snow is expected to star
 expected: "Winter Storm Watch: snow from Fri 9 PM, about 6 in, until Sat 7:00 AM", then "about 4 in more" once it is
 snowing. The start is the Weather Service's own for the alert, or, without one, the first hour of snow in the 7-day
 forecast. The amount is Open-Meteo's forecast snowfall from now until the alert ends (inches, or cm in metric units). If the panel doesn't fit the screen (long notes, a
-small screen), the hourly row is left out first.
+small screen), the hourly row is left out first; then the notes are made a little smaller; and if that isn't enough
+the chart (or the module panel taking its turn) is left out until the notes are shorter again, so no note is cut off.
 
 **When the screen is on** (setup page, *Screen*): always; during **on-hours** (up to four lines such as
 Mon-Fri 06:30-22:00 and Sat-Sun 08:00-01:00, past midnight allowed); **when someone's in the room**, from Home

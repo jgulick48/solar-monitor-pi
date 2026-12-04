@@ -457,6 +457,19 @@ class PanelTilesFit(unittest.TestCase):
         self.assertIn("fitPanels();", notes[1])                                  # the notes took or gave height
         self.assertIn('addEventListener("resize",fitPanels)', self.PAGE)
 
+    def test_notes_too_long_for_the_screen_are_fitted(self):
+        """Long notes (a storm: the alert, tonight's advice, the outlook) pushed the last ones off the screen."""
+        notes = self.PAGE.split('$("notes").innerHTML="";', 1)[1].split("\n}", 1)[0]
+        self.assertIn("fitNotes();", notes)                                      # after every refresh
+        self.assertIn('addEventListener("resize",()=>fitNotes())', self.PAGE)
+        fit = self.PAGE.split("function fitNotes(){", 1)[1].split("\n}", 1)[0]
+        steps = [fit.index(s) for s in ('classList.add("tight")', "shrink(.85)", 'classList.add("nopanel")', "shrink(.6)")]
+        self.assertEqual(steps, sorted(steps))                                   # hours, smaller notes, then the chart
+        self.assertIn('info.classList.remove("nopanel")', fit)                   # and back when there is room again
+        self.assertIn("#info.nopanel #chart,#info.nopanel #mpanel,#info.nopanel #rotdots{display:none !important}", self.PAGE)
+        rule = self.PAGE.split(".note{", 1)[1].split("}", 1)[0]
+        self.assertIn("font-size:calc(var(--u)*1.25*var(--ns,1))", rule)
+
     def test_the_panel_grid_has_a_height_to_be_measured_against(self):
         rule = self.PAGE.split("#mpanel .g{", 1)[1].split("}", 1)[0]
         for part in ("flex:1", "min-height:0", "overflow:hidden", "var(--ms,1)"):
