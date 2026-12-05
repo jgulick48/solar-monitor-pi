@@ -194,14 +194,64 @@ class Modules(unittest.TestCase):
         with open(os.path.join(self.stack, "state", "display.json"), "w") as f:
             json.dump({"weather": False, "wx_days": 4, "wx_page": 0}, f)
         self.assertFalse(modules.load(self.stack, "weather")["enabled"])          # it was off: it stays off
-        self.assertEqual(modules.settings(self.stack, "weather"), {"days": 4, "page": 0})
+        self.assertEqual(modules.settings(self.stack, "weather"), {"days": 4, "page": 0, "radar": "off"})   # the radar is new: off
         self.assertEqual(modules.display_data(self.stack, {}, None), {})
         modules.set_enabled(self.stack, "weather", True)
         import wx
         old = wx.view
         wx.view = lambda stack, site, now: {"now": "sunny"}
         try:
-            self.assertEqual(modules.display_data(self.stack, {}, None), {"weather": {"now": "sunny"}, "wx_days": 4, "wx_page": 0})
+            self.assertEqual(modules.display_data(self.stack, {}, None),
+                             {"weather": {"now": "sunny"}, "wx_days": 4, "wx_page": 0, "radar": None})
+        finally:
+            wx.view = old
+
+    def test_weather_radar_setting(self):
+        """The radar takes a turn with the cameras on the screen: off by default; its time range is one of four; the
+        page gets the range and the site's place (rounded: a map, not an address), and nothing without a place."""
+        import importlib
+        import wx
+        weather = importlib.import_module("modules.weather")
+        self.assertEqual([k for k, _ in weather.RADAR], ["off", "next", "now", "past", "both"])
+        modules.set_enabled(self.stack, "weather", True)
+        self.assertEqual(modules.settings(self.stack, "weather")["radar"], "off")
+        form = weather.form_section(self.stack)
+        self.assertIn('<select name="wx_radar">', form)
+        self.assertIn("<option value='off' selected>Off</option>", form)
+        for text in ("Now to 2 hours ahead (forecast)", "Just now", "The past 2 hours to now",
+                     "The past 2 hours to 2 hours ahead", "United States only", "OpenStreetMap", "Iowa Environmental Mesonet"):
+            self.assertIn(text, form)
+        for sent, kept in (("both", "both"), ("next", "next"), ("now", "now"), ("past", "past"), ("sideways", "off"), ("", "off")):
+            weather.form_save(self.stack, {"wx_days": "5", "wx_page": "8", "wx_radar": sent})
+            self.assertEqual(modules.settings(self.stack, "weather"), {"days": 5, "page": 8, "radar": kept})
+        weather.form_save(self.stack, {"wx_days": "5", "wx_page": "8", "wx_radar": "both"})
+        self.assertIn("<option value='both' selected>", weather.form_section(self.stack))
+        site = {"latitude": "39.73921", "longitude": "-104.99025", "units": "us_customary"}
+        old, seen = wx.view, {"now": {"icon": "snow"}, "alerts": []}
+        wx.view = lambda stack, s, now: seen
+        try:
+            self.assertEqual(modules.display_data(self.stack, site, None)["radar"],
+                             {"mode": "both", "lat": 39.739, "lon": -104.99, "h12": True})
+            self.assertIs(modules.display_data(self.stack, dict(site, units="metric"), None)["radar"]["h12"], False)
+            for bad in ({}, {"latitude": "", "longitude": ""}, {"latitude": "89", "longitude": "10"}, {"latitude": "x", "longitude": "1"}):
+                self.assertIsNone(modules.display_data(self.stack, bad, None)["radar"])
+            # only in the rotation while there is something to see: rain or snow now, or a storm alert
+            for icon, shown in (("rain", True), ("sleet", True), ("thunder", True), ("snow", True),
+                                ("clear", False), ("partly", False), ("cloud", False), ("fog", False)):
+                seen = {"now": {"icon": icon}, "alerts": []}
+                self.assertEqual(modules.display_data(self.stack, site, None)["radar"] is not None, shown, icon)
+            for event, shown in (("Winter Storm Watch", True), ("Winter Storm Warning", True), ("Winter Weather Advisory", True),
+                                 ("Severe Thunderstorm Watch", True), ("Flash Flood Warning", True), ("Blizzard Warning", True),
+                                 ("Tornado Watch", True), ("Freezing Rain Advisory", True),
+                                 ("Air Quality Alert", False), ("Red Flag Warning", False), ("Heat Advisory", False)):
+                seen = {"now": {"icon": "clear"}, "alerts": [{"event": event}]}
+                self.assertEqual(modules.display_data(self.stack, site, None)["radar"] is not None, shown, event)
+            seen = None                                  # no weather data: nothing to judge by
+            self.assertIsNone(modules.display_data(self.stack, site, None)["radar"])
+            self.assertIn("only while a storm watch, warning or advisory is out or the", weather.form_section(self.stack))
+            seen = {"now": {"icon": "snow"}, "alerts": []}
+            weather.form_save(self.stack, {"wx_radar": "off"})
+            self.assertIsNone(modules.display_data(self.stack, site, None)["radar"])
         finally:
             wx.view = old
 

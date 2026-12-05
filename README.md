@@ -137,6 +137,16 @@ forecast. The amount is Open-Meteo's forecast snowfall from now until the alert 
 small screen), the hourly row is left out first; then the notes are made a little smaller; and if that isn't enough
 the chart (or the module panel taking its turn) is left out until the notes are shorter again, so no note is cut off.
 
+**Weather radar** (optional, United States; *Weather on the screen* on the setup page). The radar takes a turn in
+the cameras' place, like one more camera, but only while there is something to see: a storm watch, warning or
+advisory is out, or the weather now is rain or snow. It is a moving map about 900 km across with the site in the
+middle. Choose the time range: **now to 2 hours ahead**, **just now**, **the past 2 hours to now**, or **the past 2
+hours to 2 hours ahead**. Up to now it shows what the National Weather Service's radars saw (every 10 minutes); after
+now it shows what the HRRR weather model expects (every 15 minutes), marked "forecast" in orange: a model's guess,
+not a measurement. The screen's browser loads the map from OpenStreetMap and the radar from the Iowa Environmental
+Mesonet, so those two see the box's internet address and roughly where the map is; nothing else about the site is
+sent. Without cameras the radar gets the cameras' half of the screen to itself while it is shown.
+
 **When the screen is on** (setup page, *Screen*): always; during **on-hours** (up to four lines such as
 Mon-Fri 06:30-22:00 and Sat-Sun 08:00-01:00, past midnight allowed); **when someone's in the room**, from Home
 Assistant occupancy, motion or presence sensors (`binary_sensor.*`, `person.*`, `input_boolean.*`; stays on for a set

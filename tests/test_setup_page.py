@@ -170,7 +170,7 @@ class SetupPage(unittest.TestCase):
         self.assertEqual(solar_web.modules.form_apply(self.tmp.name, f), ["remote support on", "weather on"])
         f.update(module_weather_shown="1", wx_days="3", wx_page="12")
         self.assertEqual(solar_web.modules.form_apply(self.tmp.name, f), [])
-        self.assertEqual(solar_web.modules.settings(self.tmp.name, "weather"), {"days": 3, "page": 12})
+        self.assertEqual(solar_web.modules.settings(self.tmp.name, "weather"), {"days": 3, "page": 12, "radar": "off"})
 
     def test_a_form_without_switches_changes_none(self):
         self.assertEqual(solar_web.modules.form_apply(self.tmp.name, {"name": "x"}), [])
