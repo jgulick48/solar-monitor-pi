@@ -85,6 +85,19 @@ class EnclosureFitsCarrier(unittest.TestCase):
         self.assertGreaterEqual(scad("ct_hole_d"), 6.0 + 1.0)
         self.assertEqual(scad("ct_axis_h"), 2.5)
 
+    def test_ct_labels_clear_the_screw_tab(self):
+        """CT1 and CT2 are engraved in the right end wall under the jacks' holes, above the screw tab that joins
+        that wall up to tab_t: the letters fit between the tab's top and the hole, with room to spare."""
+        with open(os.path.join(ROOT, "enclosure", "boiler-probes-box.scad")) as f:
+            case = f.read()
+        hole_bottom = scad("floor_t") + scad("car_under") + scad("car_t") + scad("ct_axis_h") - scad("ct_hole_d") / 2
+        self.assertIn("car_z = floor_t + car_under;", case)
+        centre, size = (scad("tab_t") + hole_bottom) / 2, scad("ct_label_size")
+        self.assertGreaterEqual(centre - size / 2 - scad("tab_t"), 0.4)
+        self.assertGreaterEqual(hole_bottom - (centre + size / 2), 0.4)
+        self.assertGreaterEqual(size, 2.5)                          # still readable
+        self.assertEqual(case.count('(tab_t + car_z + car_t + ct_axis_h - ct_hole_d / 2) / 2, "right", ct_label_size);'), 1)
+
     def test_corner_ledge(self):
         """The ledge under the front right corner (the one without a mounting hole) is as tall as the standoffs and
         stops short of HEAT's solder pads, for both block sizes. The pads are 3.6 mm long, across the board's edge."""
