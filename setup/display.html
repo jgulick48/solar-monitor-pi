@@ -173,7 +173,7 @@ async function camElement(id){
 //   forecast: the HRRR model's simulated reflectivity from the same place, every 15 minutes to 2 hours ahead, from
 //             the model run its refd_1080.json names (runs come hourly, 2 to 3 hours behind the clock).
 // modes: "now" (one frame), "past" (2 h to now), "next" (now to 2 h ahead), "both".
-const RADAR_Z=7, IEM="https://mesonet.agron.iastate.edu";    // map zoom: about 900 km across half a 1080p screen
+const RADAR_Z=7, IEM="https://mesonet.agron.iastate.edu";    // the usual map zoom: about 900 km across half a 1080p screen (the setting: 6 to 9)
 function radarStamp(t){return new Date(t).toISOString().replace(/[-:T]/g,"").slice(0,12)}    // UTC YYYYMMDDHHMM
 function radarFrames(mode,now,init){
   const m5=300000, t0=Math.floor((now-360000)/m5)*m5, out=[];      // the newest mosaic that is surely there
@@ -206,7 +206,7 @@ function radarElement(cfg){
   const el=document.createElement("div"); el.className="radar";
   el.innerHTML='<div class="map"></div><div class="frames"></div><div class="dot"></div><div class="rlbl"></div>'+
     '<div class="rbar"><i></i><b></b></div><div class="rattr">Map © OpenStreetMap contributors · Radar: NWS, via Iowa Environmental Mesonet · Forecast: NOAA HRRR model</div>';
-  const wantFc=cfg.mode==="next"||cfg.mode==="both";
+  const wantFc=cfg.mode==="next"||cfg.mode==="both", z=[6,7,8,9].includes(cfg.zoom)?cfg.zoom:RADAR_Z;
   let frames=[], layers=new Map(), idx=0, hold=0, init=null, size="", timers=[];
   const imgs=(tiles,url,z,px)=>tiles.map(t=>`<img alt="" src="${url}/${z}/${t.x}/${t.y}.png" style="left:${t.left}px;top:${t.top}px;width:${px}px;height:${px}px" onerror="this.style.visibility='hidden'">`).join("");
   function show(i){
@@ -222,13 +222,13 @@ function radarElement(cfg){
     const w=el.clientWidth, h=el.clientHeight; if(!w||!h)return;
     if(size!==w+"x"+h){      // first time, or the layout changed: the tiles sit somewhere else
       size=w+"x"+h; layers.clear(); el.querySelector(".frames").innerHTML="";
-      el.querySelector(".map").innerHTML=imgs(radarTiles(cfg.lat,cfg.lon,w,h,RADAR_Z,256),"https://tile.openstreetmap.org",RADAR_Z,256);
+      el.querySelector(".map").innerHTML=imgs(radarTiles(cfg.lat,cfg.lon,w,h,z,256),"https://tile.openstreetmap.org",z,256);
     }
     frames=radarFrames(cfg.mode,Date.now(),init);
-    const keep=new Set(frames.map(f=>f.layer)), tiles=radarTiles(cfg.lat,cfg.lon,w,h,RADAR_Z-1,512);   // radar tiles a zoom coarser, drawn double: a quarter of the pictures
+    const keep=new Set(frames.map(f=>f.layer)), tiles=radarTiles(cfg.lat,cfg.lon,w,h,z-1,512);   // radar tiles a zoom coarser, drawn double: a quarter of the pictures
     for(const [k,d] of layers)if(!keep.has(k)){d.remove();layers.delete(k)}
     for(const f of frames)if(!layers.has(f.layer)){
-      const d=document.createElement("div"); d.className="fr"; d.innerHTML=imgs(tiles,f.layer,RADAR_Z-1,512);
+      const d=document.createElement("div"); d.className="fr"; d.innerHTML=imgs(tiles,f.layer,z-1,512);
       el.querySelector(".frames").appendChild(d); layers.set(f.layer,d);
     }
     show(Math.min(idx,frames.length-1));

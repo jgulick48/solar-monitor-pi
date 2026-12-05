@@ -194,7 +194,7 @@ class Modules(unittest.TestCase):
         with open(os.path.join(self.stack, "state", "display.json"), "w") as f:
             json.dump({"weather": False, "wx_days": 4, "wx_page": 0}, f)
         self.assertFalse(modules.load(self.stack, "weather")["enabled"])          # it was off: it stays off
-        self.assertEqual(modules.settings(self.stack, "weather"), {"days": 4, "page": 0, "radar": "off"})   # the radar is new: off
+        self.assertEqual(modules.settings(self.stack, "weather"), {"days": 4, "page": 0, "radar": "off", "radar_zoom": 7})   # the radar is new: off
         self.assertEqual(modules.display_data(self.stack, {}, None), {})
         modules.set_enabled(self.stack, "weather", True)
         import wx
@@ -223,7 +223,7 @@ class Modules(unittest.TestCase):
             self.assertIn(text, form)
         for sent, kept in (("both", "both"), ("next", "next"), ("now", "now"), ("past", "past"), ("sideways", "off"), ("", "off")):
             weather.form_save(self.stack, {"wx_days": "5", "wx_page": "8", "wx_radar": sent})
-            self.assertEqual(modules.settings(self.stack, "weather"), {"days": 5, "page": 8, "radar": kept})
+            self.assertEqual(modules.settings(self.stack, "weather"), {"days": 5, "page": 8, "radar": kept, "radar_zoom": 7})
         weather.form_save(self.stack, {"wx_days": "5", "wx_page": "8", "wx_radar": "both"})
         self.assertIn("<option value='both' selected>", weather.form_section(self.stack))
         site = {"latitude": "39.73921", "longitude": "-104.99025", "units": "us_customary"}
@@ -231,7 +231,16 @@ class Modules(unittest.TestCase):
         wx.view = lambda stack, s, now: seen
         try:
             self.assertEqual(modules.display_data(self.stack, site, None)["radar"],
-                             {"mode": "both", "lat": 39.739, "lon": -104.99, "h12": True})
+                             {"mode": "both", "zoom": 7, "lat": 39.739, "lon": -104.99, "h12": True})
+            # how far out the map is: one of four zoom levels, anything else is the usual one
+            self.assertEqual([z for z, _ in weather.RADAR_ZOOMS], [6, 7, 8, 9])
+            self.assertIn('<select name="wx_radar_zoom">', weather.form_section(self.stack))
+            self.assertIn("<option value='7' selected>Region: about 560 miles (900 km) across</option>", weather.form_section(self.stack))
+            for sent, kept in (("6", 6), ("9", 9), ("8", 8), ("12", 7), ("x", 7), ("", 7)):
+                weather.form_save(self.stack, {"wx_days": "5", "wx_page": "8", "wx_radar": "both", "wx_radar_zoom": sent})
+                self.assertEqual(modules.settings(self.stack, "weather")["radar_zoom"], kept)
+                self.assertEqual(modules.display_data(self.stack, site, None)["radar"]["zoom"], kept)
+            self.assertEqual(weather.radar(site, "now", 3)["zoom"], 7)
             self.assertIs(modules.display_data(self.stack, dict(site, units="metric"), None)["radar"]["h12"], False)
             for bad in ({}, {"latitude": "", "longitude": ""}, {"latitude": "89", "longitude": "10"}, {"latitude": "x", "longitude": "1"}):
                 self.assertIsNone(modules.display_data(self.stack, bad, None)["radar"])

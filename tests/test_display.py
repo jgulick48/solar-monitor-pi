@@ -595,6 +595,16 @@ class Radar(unittest.TestCase):
         self.assertLess(show.index("if(screenDark){ dropPlayer(s)"), radar)       # and not while the screen is off
         self.assertIn("el.ondisconnect=()=>{ timers.forEach(clearInterval); timers=[]; };", self.PAGE)   # dropPlayer stops it
 
+    def test_the_zoom_is_a_setting(self):
+        """The map's zoom comes with the radar's settings (6 to 9, else the usual 7); the radar tiles are always one
+        zoom coarser, drawn double."""
+        el = self.PAGE.split("function radarElement(cfg){", 1)[1].split("function withRadar", 1)[0]
+        self.assertIn("z=[6,7,8,9].includes(cfg.zoom)?cfg.zoom:RADAR_Z;", el)
+        self.assertIn('imgs(radarTiles(cfg.lat,cfg.lon,w,h,z,256),"https://tile.openstreetmap.org",z,256);', el)
+        self.assertIn("tiles=radarTiles(cfg.lat,cfg.lon,w,h,z-1,512);", el)
+        self.assertIn("d.innerHTML=imgs(tiles,f.layer,z-1,512);", el)
+        self.assertNotIn("RADAR_Z-1", el)
+
     def test_sources_and_credit(self):
         for text in ('IEM="https://mesonet.agron.iastate.edu"', "/c/tile.py/1.0.0/ridge::USCOMP-N0Q-", "/cache/tile.py/1.0.0/hrrr::REFD-F",
                      "/data/gis/images/4326/hrrr/refd_1080.json", '"https://tile.openstreetmap.org"',
