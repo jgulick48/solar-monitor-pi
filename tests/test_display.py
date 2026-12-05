@@ -600,6 +600,9 @@ class Radar(unittest.TestCase):
         zoom coarser, drawn double."""
         el = self.PAGE.split("function radarElement(cfg){", 1)[1].split("function withRadar", 1)[0]
         self.assertIn("z=[6,7,8,9].includes(cfg.zoom)?cfg.zoom:RADAR_Z;", el)
+        # the time window comes with them too, held to 0 to 120 minutes each way
+        self.assertIn("back=Math.min(120,Math.max(0,+cfg.back||0)), ahead=Math.min(120,Math.max(0,+cfg.ahead||0)), wantFc=ahead>0", el)
+        self.assertIn("frames=radarFrames(back,ahead,Date.now(),init);", el)
         self.assertIn('imgs(radarTiles(cfg.lat,cfg.lon,w,h,z,256),"https://tile.openstreetmap.org",z,256);', el)
         self.assertIn("tiles=radarTiles(cfg.lat,cfg.lon,w,h,z-1,512);", el)
         self.assertIn("d.innerHTML=imgs(tiles,f.layer,z-1,512);", el)
@@ -618,9 +621,9 @@ class Radar(unittest.TestCase):
         src = self.PAGE.split("const RADAR_Z=7", 1)[1].split("function radarElement(cfg){", 1)[0].split("\n", 1)[1]
         script = ('const RADAR_Z=7, IEM="https://mesonet.agron.iastate.edu";\n' + src + """
 const now=Date.UTC(2026,11,5,0,47,30), init=Date.UTC(2026,11,4,22,0,0);
-const names=(m,i)=>radarFrames(m,now,i).map(f=>(f.fc?"F ":"P ")+radarStamp(f.t)+" "+f.layer.split("/").pop());
-console.log(JSON.stringify({now:names("now",init), past:names("past",init), next:names("next",init), both:names("both",init),
-  norun:names("both",null), stale:names("next",now-20*3600000),
+const names=(b,a,i)=>radarFrames(b,a,now,i).map(f=>(f.fc?"F ":"P ")+radarStamp(f.t)+" "+f.layer.split("/").pop());
+console.log(JSON.stringify({now:names(0,0,init), past:names(120,0,init), next:names(0,120,init), both:names(120,120,init),
+  norun:names(120,120,null), stale:names(0,120,now-20*3600000), part:names(45,30,init), short:names(15,15,init),
   tiles:radarTiles(39.74,-104.99,960,540,6,512), base:radarTiles(39.74,-104.99,960,540,7,256),
   when:[radarWhen({t:now-3600000,fc:false},now,false),radarWhen({t:now-300000,fc:false},now,false),radarWhen({t:now+4500000,fc:true},now,false)]}));
 """)
@@ -637,6 +640,9 @@ console.log(JSON.stringify({now:names("now",init), past:names("past",init), next
                          [f"F 2026120502{m:02d} hrrr::REFD-F{240 + m:04d}-202612042200" for m in (0, 15, 30, 45)])
         self.assertEqual(out["both"], out["past"] + out["next"][1:])
         self.assertEqual(out["norun"], out["past"])      # no model run known: the observed frames only
+        # a narrower window: 45 minutes back is four 10-minute frames and the newest; 30 ahead is two forecast frames
+        self.assertEqual(out["part"], out["past"][-5:] + out["next"][1:3])
+        self.assertEqual(out["short"], out["past"][-2:] + out["next"][1:2])
         self.assertEqual(out["stale"], out["now"])       # a run too old to reach 2 hours ahead (18 h of forecast)
         # Denver at zoom 6 is in tile 13/24; six double-size tiles cover half a 1080p screen, with the site in the middle
         self.assertEqual(sorted((t["x"], t["y"]) for t in out["tiles"]), [(12, 23), (12, 24), (13, 23), (13, 24), (14, 23), (14, 24)])
