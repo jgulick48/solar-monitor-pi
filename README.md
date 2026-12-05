@@ -142,8 +142,8 @@ the cameras' place, like one more camera, but only while there is something to s
 advisory is out, or the weather now is rain or snow. It is a moving map with the site in the
 middle; how much it shows is a setting, from about 140 miles (225 km) across to about 1,100 miles (1,800 km), 560
 miles (900 km) unless changed. Two sliders set its time window: from how long ago (up to 6 hours back) to how far ahead (up to 12 hours), in
-15-minute steps, 2 hours each way to start with. A longer window shows its frames further apart (up to every 30
-minutes back and every hour ahead), so the loop stays about 15 seconds; both at "now" gives one still picture of the newest radar. Up to now it shows what the National Weather Service's radars saw; after
+15-minute steps, 2 hours each way to start with. A longer window keeps every frame (one every 10 minutes back, every 15
+ahead) and plays faster instead, so the loop stays about 15 seconds; both at "now" gives one still picture of the newest radar. Up to now it shows what the National Weather Service's radars saw; after
 now it shows what the HRRR weather model expects, marked "forecast" in orange: a model's guess,
 not a measurement. The screen's browser loads the map from OpenStreetMap and the radar from the Iowa Environmental
 Mesonet, so those two see the box's internet address and roughly where the map is; nothing else about the site is

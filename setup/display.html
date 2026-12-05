@@ -22,7 +22,9 @@ background:var(--warn);border-radius:8px;padding:.1em .5em;display:none}.cam.hot
 .radar{position:absolute;inset:0;overflow:hidden;background:#0b0f14}
 .radar img{position:absolute;max-width:none}
 .radar .map{position:absolute;inset:0;filter:invert(1) hue-rotate(180deg) brightness(.7) contrast(.9)}
-.radar .fr{position:absolute;inset:0;opacity:0}.radar .fr.on{opacity:.82}
+/* only the frame on show and the one after it are laid out (the next one unseen, so its pictures are ready): a long
+   window has 85 frames, too many layers to keep painted */
+.radar .fr{position:absolute;inset:0;display:none}.radar .fr.next{display:block;opacity:0}.radar .fr.on{display:block;opacity:.82}
 .radar .dot{position:absolute;left:50%;top:50%;width:calc(var(--u)*.8);height:calc(var(--u)*.8);margin:calc(var(--u)*-.4) 0 0 calc(var(--u)*-.4);
 border-radius:50%;background:#fff;box-shadow:0 0 0 calc(var(--u)*.2) #000}
 .radar .rlbl{position:absolute;z-index:2;right:14px;top:10px;font-size:calc(var(--u)*1.3);font-weight:600;text-shadow:0 1px 4px #000;text-align:right}
@@ -173,18 +175,17 @@ async function camElement(id){
 //   forecast: the HRRR model's simulated reflectivity from the same place, every 15 minutes to 2 hours ahead, from
 //             the model run its refd_1080.json names (runs come hourly, 2 to 3 hours behind the clock).
 // The window is a setting, in minutes either side of now (back: 0 to 360, ahead: 0 to 720); 0 and 0 is the newest
-// frame alone. A longer window gets its frames further apart, so the loop stays about as long: observed every 10
-// minutes up to 2 hours back, 20 up to 4, then 30; forecast every 15 minutes up to 2 hours ahead, 30 up to 6, then 60.
+// frame alone. Every frame there is, whatever the window: observed every 10 minutes, forecast every 15. A longer
+// window plays faster instead (radarPace), so the loop stays about 15 seconds: 85 frames at the widest.
 const RADAR_Z=7, IEM="https://mesonet.agron.iastate.edu";    // the usual map zoom: about 900 km across half a 1080p screen (the setting: 6 to 9)
 function radarStamp(t){return new Date(t).toISOString().replace(/[-:T]/g,"").slice(0,12)}    // UTC YYYYMMDDHHMM
 function radarFrames(back,ahead,now,init){
   const m5=300000, t0=Math.floor((now-360000)/m5)*m5, out=[];      // the newest mosaic that is surely there
   const seen=t=>({t,fc:false,layer:`${IEM}/c/tile.py/1.0.0/ridge::USCOMP-N0Q-${radarStamp(t)}`});
-  const pm=back<=120?10:back<=240?20:30;
-  for(let k=Math.floor(back/pm);k>=1;k--)out.push(seen(t0-k*pm*60000));
+  for(let k=Math.floor(back/10);k>=1;k--)out.push(seen(t0-k*600000));
   out.push(seen(t0));
   if(ahead>0&&init){
-    const q=(ahead<=120?15:ahead<=360?30:60)*60000;
+    const q=900000;
     for(let t=Math.ceil((now+1)/q)*q;t<=now+ahead*60000;t+=q){
       const min=Math.round((t-init)/60000);
       if(min>0&&min<=1080&&min%15===0)out.push({t,fc:true,layer:`${IEM}/cache/tile.py/1.0.0/hrrr::REFD-F${String(min).padStart(4,"0")}-${radarStamp(init)}`});
@@ -200,6 +201,9 @@ function radarTiles(lat,lon,w,h,z,size){
       if(y>=0&&y<n)out.push({x:((x%n)+n)%n,y,left:Math.round(w/2+(x-fx)*size),top:Math.round(h/2+(y-fy)*size)});
   return out;
 }
+// ms a frame stays up: 0.6 s at most (up to 25 frames), less with more frames so the whole loop takes about 15 s,
+// but never under 0.15 s; and how many such steps the last frame gets (about 2.4 s to look at it)
+function radarPace(n){ const ms=Math.round(Math.min(600,Math.max(150,15000/Math.max(1,n)))); return {ms,hold:Math.ceil(2400/ms)}; }
 function radarWhen(f,now,h12){
   const clock=new Date(f.t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit",hour12:!!h12});
   const m=Math.round(Math.abs(f.t-now)/60000), dur=m>=60?Math.floor(m/60)+" h"+(m%60?" "+m%60+" min":""):m+" min";
@@ -214,7 +218,8 @@ function radarElement(cfg){
   const imgs=(tiles,url,z,px)=>tiles.map(t=>`<img alt="" src="${url}/${z}/${t.x}/${t.y}.png" style="left:${t.left}px;top:${t.top}px;width:${px}px;height:${px}px" onerror="this.style.visibility='hidden'">`).join("");
   function show(i){
     if(!frames.length)return; idx=i%frames.length; const f=frames[idx], now=Date.now();
-    for(const [k,d] of layers)d.classList.toggle("on",k===f.layer);
+    const after=frames.length>1?frames[(idx+1)%frames.length].layer:"";
+    for(const [k,d] of layers){ d.classList.toggle("on",k===f.layer); d.classList.toggle("next",k===after&&k!==f.layer); }
     const l=el.querySelector(".rlbl"); l.textContent=radarWhen(f,now,cfg.h12)+(wantFc&&!init?" · no forecast yet":""); l.classList.toggle("fc",f.fc);
     const bar=el.querySelector(".rbar"), span=frames[frames.length-1].t-frames[0].t;
     bar.style.display=span?"":"none"; bar.classList.toggle("fc",f.fc);
@@ -244,9 +249,12 @@ function radarElement(cfg){
   setTimeout(()=>{ build(); if(wantFc)run(); },0);
   timers.push(setInterval(build,300000));
   if(wantFc)timers.push(setInterval(run,600000));
-  // the loop: a frame every 0.6 s, a longer look at the last one
-  timers.push(setInterval(()=>{ if(frames.length<2)return; if(idx===frames.length-1&&hold++<4)return; hold=0; show(idx+1); },600));
-  el.ondisconnect=()=>{ timers.forEach(clearInterval); timers=[]; };
+  // the loop: faster with more frames (radarPace), and a longer look at the last one
+  let loop=0, stopped=false;
+  (function step(){ if(stopped)return; const p=radarPace(frames.length);
+    if(frames.length>1){ if(idx===frames.length-1&&hold++<p.hold){} else { hold=0; show(idx+1); } }
+    loop=setTimeout(step,p.ms); })();
+  el.ondisconnect=()=>{ stopped=true; clearTimeout(loop); timers.forEach(clearInterval); timers=[]; };
   return el;
 }
 function withRadar(cams,radar){ return radar?[...(cams||[]),{id:"radar",name:"Radar",kind:"radar",radar}]:(cams||[]); }
