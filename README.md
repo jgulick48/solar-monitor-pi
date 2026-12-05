@@ -141,9 +141,10 @@ the chart (or the module panel taking its turn) is left out until the notes are 
 the cameras' place, like one more camera, but only while there is something to see: a storm watch, warning or
 advisory is out, or the weather now is rain or snow. It is a moving map with the site in the
 middle; how much it shows is a setting, from about 140 miles (225 km) across to about 1,100 miles (1,800 km), 560
-miles (900 km) unless changed. Choose the time range: **now to 2 hours ahead**, **just now**, **the past 2 hours to now**, or **the past 2
-hours to 2 hours ahead**. Up to now it shows what the National Weather Service's radars saw (every 10 minutes); after
-now it shows what the HRRR weather model expects (every 15 minutes), marked "forecast" in orange: a model's guess,
+miles (900 km) unless changed. Two sliders set its time window: from how long ago (up to 6 hours back) to how far ahead (up to 12 hours), in
+15-minute steps, 2 hours each way to start with. A longer window keeps every frame (one every 10 minutes back, every 15
+ahead) and plays faster instead, so the loop stays about 15 seconds; both at "now" gives one still picture of the newest radar. Up to now it shows what the National Weather Service's radars saw; after
+now it shows what the HRRR weather model expects, marked "forecast" in orange: a model's guess,
 not a measurement. The screen's browser loads the map from OpenStreetMap and the radar from the Iowa Environmental
 Mesonet, so those two see the box's internet address and roughly where the map is; nothing else about the site is
 sent. Without cameras the radar gets the cameras' half of the screen to itself while it is shown.

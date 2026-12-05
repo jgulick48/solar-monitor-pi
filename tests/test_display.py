@@ -593,17 +593,28 @@ class Radar(unittest.TestCase):
         radar, local = show.index('if(c.kind==="radar"){'), show.index("if(!local){")
         self.assertLess(radar, local)                    # shown on any screen: it isn't the box's own video
         self.assertLess(show.index("if(screenDark){ dropPlayer(s)"), radar)       # and not while the screen is off
-        self.assertIn("el.ondisconnect=()=>{ timers.forEach(clearInterval); timers=[]; };", self.PAGE)   # dropPlayer stops it
+        self.assertIn("el.ondisconnect=()=>{ stopped=true; clearTimeout(loop); timers.forEach(clearInterval); timers=[]; };",
+                      self.PAGE)                         # dropPlayer stops it: the loop and the refreshes
 
     def test_the_zoom_is_a_setting(self):
         """The map's zoom comes with the radar's settings (6 to 9, else the usual 7); the radar tiles are always one
         zoom coarser, drawn double."""
         el = self.PAGE.split("function radarElement(cfg){", 1)[1].split("function withRadar", 1)[0]
         self.assertIn("z=[6,7,8,9].includes(cfg.zoom)?cfg.zoom:RADAR_Z;", el)
+        # the time window comes with them too, held to 0 to 120 minutes each way
+        self.assertIn("back=Math.min(360,Math.max(0,+cfg.back||0)), ahead=Math.min(720,Math.max(0,+cfg.ahead||0)), wantFc=ahead>0", el)
+        self.assertIn("frames=radarFrames(back,ahead,Date.now(),init);", el)
         self.assertIn('imgs(radarTiles(cfg.lat,cfg.lon,w,h,z,256),"https://tile.openstreetmap.org",z,256);', el)
         self.assertIn("tiles=radarTiles(cfg.lat,cfg.lon,w,h,z-1,512);", el)
         self.assertIn("d.innerHTML=imgs(tiles,f.layer,z-1,512);", el)
         self.assertNotIn("RADAR_Z-1", el)
+
+    def test_only_two_frames_are_laid_out(self):
+        """With up to 85 frames, only the one on show and the one after it (unseen, so its pictures are ready) are laid
+        out; the rest wait with display:none."""
+        self.assertIn(".radar .fr{position:absolute;inset:0;display:none}.radar .fr.next{display:block;opacity:0}"
+                      ".radar .fr.on{display:block;opacity:.82}", self.PAGE)
+        self.assertIn('d.classList.toggle("on",k===f.layer); d.classList.toggle("next",k===after&&k!==f.layer);', self.PAGE)
 
     def test_sources_and_credit(self):
         for text in ('IEM="https://mesonet.agron.iastate.edu"', "/c/tile.py/1.0.0/ridge::USCOMP-N0Q-", "/cache/tile.py/1.0.0/hrrr::REFD-F",
@@ -618,9 +629,11 @@ class Radar(unittest.TestCase):
         src = self.PAGE.split("const RADAR_Z=7", 1)[1].split("function radarElement(cfg){", 1)[0].split("\n", 1)[1]
         script = ('const RADAR_Z=7, IEM="https://mesonet.agron.iastate.edu";\n' + src + """
 const now=Date.UTC(2026,11,5,0,47,30), init=Date.UTC(2026,11,4,22,0,0);
-const names=(m,i)=>radarFrames(m,now,i).map(f=>(f.fc?"F ":"P ")+radarStamp(f.t)+" "+f.layer.split("/").pop());
-console.log(JSON.stringify({now:names("now",init), past:names("past",init), next:names("next",init), both:names("both",init),
-  norun:names("both",null), stale:names("next",now-20*3600000),
+const names=(b,a,i)=>radarFrames(b,a,now,i).map(f=>(f.fc?"F ":"P ")+radarStamp(f.t)+" "+f.layer.split("/").pop());
+console.log(JSON.stringify({now:names(0,0,init), past:names(120,0,init), next:names(0,120,init), both:names(120,120,init),
+  norun:names(120,120,null), stale:names(0,120,now-20*3600000), part:names(45,30,init), short:names(15,15,init),
+  p6:names(360,0,init), f12:names(0,720,init), all:names(360,720,init).length,
+  pace:[1,13,25,26,50,85,200].map(n=>radarPace(n)),
   tiles:radarTiles(39.74,-104.99,960,540,6,512), base:radarTiles(39.74,-104.99,960,540,7,256),
   when:[radarWhen({t:now-3600000,fc:false},now,false),radarWhen({t:now-300000,fc:false},now,false),radarWhen({t:now+4500000,fc:true},now,false)]}));
 """)
@@ -637,6 +650,21 @@ console.log(JSON.stringify({now:names("now",init), past:names("past",init), next
                          [f"F 2026120502{m:02d} hrrr::REFD-F{240 + m:04d}-202612042200" for m in (0, 15, 30, 45)])
         self.assertEqual(out["both"], out["past"] + out["next"][1:])
         self.assertEqual(out["norun"], out["past"])      # no model run known: the observed frames only
+        # a narrower window: 45 minutes back is four 10-minute frames and the newest; 30 ahead is two forecast frames
+        self.assertEqual(out["part"], out["past"][-5:] + out["next"][1:3])
+        self.assertEqual(out["short"], out["past"][-2:] + out["next"][1:2])
+        # longer windows keep every frame: every 10 minutes back to 6 hours, every 15 ahead to 12 (minute 885 of the
+        # 22:00 run)
+        self.assertEqual((len(out["p6"]), out["p6"][0][:14], out["p6"][1][:14]), (37, "P 202612041840", "P 202612041850"))
+        self.assertEqual(out["p6"][-13:], out["past"])
+        self.assertEqual((len(out["f12"]), out["f12"][:9]), (49, out["next"]))
+        self.assertEqual(out["f12"][-1], "F 202612051245 hrrr::REFD-F0885-202612042200")
+        self.assertEqual(out["all"], 85)                 # the widest window: 36 + 1 + 48 frames
+        # and play faster instead, so the loop takes about 15 seconds: 0.6 s a frame up to 25 frames, never under 0.15 s;
+        # the last frame stays about 2.4 s
+        self.assertEqual([p["ms"] for p in out["pace"]], [600, 600, 600, 577, 300, 176, 150])
+        self.assertEqual([p["hold"] for p in out["pace"]], [4, 4, 4, 5, 8, 14, 16])
+        self.assertAlmostEqual(85 * 176 / 1000, 15, delta=0.1)
         self.assertEqual(out["stale"], out["now"])       # a run too old to reach 2 hours ahead (18 h of forecast)
         # Denver at zoom 6 is in tile 13/24; six double-size tiles cover half a 1080p screen, with the site in the middle
         self.assertEqual(sorted((t["x"], t["y"]) for t in out["tiles"]), [(12, 23), (12, 24), (13, 23), (13, 24), (14, 23), (14, 24)])
