@@ -79,6 +79,8 @@ The probe ports and HEAT plug in from outside the enclosure; so do the clamps, t
   plugs use only the tip and sleeve (the ring isn't connected): the jack takes the sleeve to the ADC pin, GPIO16
   (CT1) or GPIO17 (CT2), and the tip to the carrier's bias at half of 3.3 V, so the clamp's AC swings around it. Calibrate each
   against a clamp meter: the `calibrate_linear` lines under `sensor:` in `boiler-probes.yaml`.
+  A reading under 0.15 A shows as 0, so a stopped pump doesn't show the clamp's idle noise (about 0.1 A): change
+  `pump_idle_amps` at the top of the file if a pump really draws that little.
 - **OLED and button:** a 4-wire female-female lead from the carrier's OLED header (G V SCL SDA, the module's pin
   order) to the module in the lid, and the lid button on the BTN header (GPIO47 and GND). The SENS header beside it
   has the same four pins, for a temperature and humidity sensor on a lead outside the case; the firmware does not

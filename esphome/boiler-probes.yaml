@@ -32,6 +32,7 @@ substitutions:
   # what the OLED shows temperatures in: F or C (Home Assistant always gets Celsius and converts itself)
   oled_unit: F
   old_chip: "false"           # "true" for an ESP32-P4 before revision 3 (see esp32: below)
+  pump_idle_amps: "0.15"      # a pump current under this reads 0 (an idle clamp picks up about 0.1 A of noise)
   oled_on_minutes: "5"        # the OLED turns off after this (an OLED left on burns in); the lid button wakes it
 
 esphome:
@@ -204,6 +205,7 @@ sensor:
       - calibrate_linear:
           - 0 -> 0
           - 0.03 -> 1.0         # calibrate against a clamp meter: measured ADC value -> amps
+      - lambda: 'return x < ${pump_idle_amps} ? 0.0f : x;'       # after calibrating, so it stays in amps
   - platform: adc
     pin: GPIO17
     id: adc_ct2
@@ -219,6 +221,7 @@ sensor:
       - calibrate_linear:
           - 0 -> 0
           - 0.03 -> 1.0
+      - lambda: 'return x < ${pump_idle_amps} ? 0.0f : x;'
 
   # Analog inputs (see the ads1115 block above; uncomment both together). A0_GND is port A1 and A1_GND is port A2.
   # What the reading means depends on the board's range jumper (J20 for A1, J21 for A2):
