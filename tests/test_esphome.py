@@ -60,6 +60,16 @@ class ESPHome(unittest.TestCase):
         self.assertIn("platform: ssd1306_i2c", self.live)
         self.assertIn("name: boiler-probes", self.cfg)
 
+    def test_idle_pump_current_reads_zero(self):
+        """Both pump currents drop to 0 under pump_idle_amps, after the calibration (so the cutoff is in amps)."""
+        idle = float(re.search(r'^  pump_idle_amps: "([\d.]+)"', self.cfg, re.M).group(1))
+        self.assertGreater(idle, 0.1)                               # above an idle clamp's noise
+        self.assertLessEqual(idle, 0.25)                            # and well under a circulator pump's draw
+        for name in ("Boiler pump current", "Floor pump current"):
+            block = self.live.split(f"name: {name}\n")[1].split("  - platform:")[0].split("\n\n")[0]
+            self.assertIn("return x < ${pump_idle_amps} ? 0.0f : x;", block)
+            self.assertLess(block.index("calibrate_linear"), block.index("pump_idle_amps"))
+
     def test_secrets_stay_out_of_git(self):
         with open(os.path.join(ROOT, ".gitignore")) as f:
             self.assertIn("secrets.yaml", f.read().split())
