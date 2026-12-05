@@ -20,6 +20,10 @@ RADAR = (("off", "Off"), ("next", "Now to 2 hours ahead (forecast)"), ("now", "J
          ("past", "The past 2 hours to now"), ("both", "The past 2 hours to 2 hours ahead"))
 # when the radar is worth a turn: the weather now (wx.CODES' icons), or a National Weather Service alert about a storm
 # or what falls from one (watches, warnings and advisories alike: "Winter Storm Watch", "Flood Advisory", ...)
+# how far out the map is: the web map's zoom level (each step halves the width). The widths are for half of a 1080p
+# screen at the middle of the United States; further north the same zoom shows a little less
+RADAR_ZOOMS = ((6, "Wide: about 1,100 miles (1,800 km) across"), (7, "Region: about 560 miles (900 km) across"),
+               (8, "Area: about 280 miles (450 km) across"), (9, "Local: about 140 miles (225 km) across"))
 RADAR_ICONS = ("rain", "sleet", "snow", "thunder")
 RADAR_ALERTS = ("storm", "blizzard", "snow", "winter weather", "freezing", "sleet", "hurricane", "tropical", "tornado",
                 "thunder", "flood", "rain")
@@ -46,11 +50,13 @@ def form_section(stack):
     days = "".join(f"<option value='{n}'{' selected' if s['days'] == n else ''}>{n} days</option>" for n in DAYS)
     pages = "".join(f"<option value='{v}'{' selected' if s['page'] == v else ''}>{t}</option>" for v, t in PAGES)
     radar = "".join(f"<option value='{v}'{' selected' if s.get('radar', 'off') == v else ''}>{t}</option>" for v, t in RADAR)
+    zooms = "".join(f"<option value='{v}'{' selected' if s.get('radar_zoom', 7) == v else ''}>{t}</option>" for v, t in RADAR_ZOOMS)
     return f"""<fieldset id="weather-display"><legend>Weather on the screen</legend>
 <small>Shown with the solar figures: now, the next hours and days, wind; National Weather Service alerts in the US.</small>
 <div class="row"><label>Forecast <select name="wx_days">{days}</select></label>
 <label>When they don't all fit, show the next ones every <select name="wx_page">{pages}</select></label></div>
-<div class="row"><label>Weather radar, taking turns with the cameras <select name="wx_radar">{radar}</select></label></div>
+<div class="row"><label>Weather radar, taking turns with the cameras <select name="wx_radar">{radar}</select></label>
+<label>How much the radar map shows <select name="wx_radar_zoom">{zooms}</select></label></div>
 <small>United States only. The radar is in the rotation only while a storm watch, warning or advisory is out or the
 weather now is rain or snow. It is a moving map around the site's place (Site details): what the National Weather
 Service's radars saw, and after "now" what the HRRR weather model expects, which is a forecast and can be wrong. The
@@ -65,7 +71,8 @@ def form_save(stack, form):
         return int(v) if str(v).isdigit() and int(v) in allowed else default
     radar = form.get("wx_radar", "off")
     modules.save(stack, "weather", {"days": pick("wx_days", DAYS, 7), "page": pick("wx_page", dict(PAGES), 8),
-                                    "radar": radar if radar in dict(RADAR) else "off"})
+                                    "radar": radar if radar in dict(RADAR) else "off",
+                                    "radar_zoom": pick("wx_radar_zoom", dict(RADAR_ZOOMS), 7)})
     return []
 
 
@@ -80,9 +87,9 @@ def radar_wanted(view):
                if isinstance(a, dict) for word in RADAR_ALERTS)
 
 
-def radar(site, mode):
-    """What the page needs to draw the radar ({"mode", "lat", "lon", "h12"}), or None when it is off or the site
-    has no place yet."""
+def radar(site, mode, zoom=7):
+    """What the page needs to draw the radar ({"mode", "zoom", "lat", "lon", "h12"}), or None when it is off or the
+    site has no place yet."""
     if mode not in dict(RADAR) or mode == "off":
         return None
     try:
@@ -91,7 +98,8 @@ def radar(site, mode):
         return None
     if not (-85 <= lat <= 85 and -180 <= lon <= 180):
         return None
-    return {"mode": mode, "lat": round(lat, 3), "lon": round(lon, 3), "h12": wx.h12(site)}
+    return {"mode": mode, "zoom": zoom if zoom in dict(RADAR_ZOOMS) else 7, "lat": round(lat, 3), "lon": round(lon, 3),
+            "h12": wx.h12(site)}
 
 
 def display_data(stack, site, now):
@@ -99,7 +107,7 @@ def display_data(stack, site, now):
     s = modules.settings(stack, "weather")
     view = wx.view(stack, site, now)
     return {"weather": view, "wx_days": s["days"], "wx_page": s["page"],
-            "radar": radar(site, s.get("radar", "off")) if radar_wanted(view) else None}
+            "radar": radar(site, s.get("radar", "off"), s.get("radar_zoom", 7)) if radar_wanted(view) else None}
 
 
 MODULE = Module(
@@ -109,7 +117,7 @@ MODULE = Module(
     order=40,
     default_enabled=True,
     detect=detect,
-    defaults={"days": 7, "page": 8, "radar": "off"},
+    defaults={"days": 7, "page": 8, "radar": "off", "radar_zoom": 7},
     migrate=migrate,
     form_section=form_section,
     form_save=form_save,
