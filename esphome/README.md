@@ -138,8 +138,10 @@ flashing by hand).
 
 ## Flashing by hand
 
-1. Copy `secrets.example.yaml` to `secrets.yaml` and replace both values (`openssl rand -base64 32` makes a key).
-   The key is what Home Assistant asks for when it adds the board.
+1. Make `secrets.yaml` from `secrets.example.yaml` with a new key and password: the command at the top of the
+   example does it in one go (or copy the file and replace both values; `openssl rand -base64 32` makes a key).
+   ESPHome won't build with the placeholder key left in. The key is what Home Assistant asks for when it adds the
+   board.
 2. Flash once over USB, with the Ethernet cable unplugged (the board isn't isolated, so don't feed it PoE and a
    computer's USB at the same time): hold BOOT, press RESET, then `esphome run boiler-probes.yaml`. In the enclosure,
    both buttons are behind the holes marked BOOT and RESET, and the USB-C jack is 26 mm in, so it needs a plug with

@@ -75,7 +75,12 @@ class ESPHome(unittest.TestCase):
             self.assertIn("secrets.yaml", f.read().split())
         with open(os.path.join(ROOT, "secrets.example.yaml")) as f:
             ex = f.read()
-        self.assertIn('api_encryption_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="', ex)   # an obvious placeholder
+        # obvious placeholders, and not a key that works: a key published here would protect nothing (ESPHome
+        # refuses the old all-zero one for the same reason)
+        self.assertIn('api_encryption_key: "NEW-KEY"', ex)
+        self.assertIn('ota_password: "NEW-PASSWORD"', ex)
+        self.assertNotRegex(ex, r'(?m)^api_encryption_key: "[A-Za-z0-9+/]{43}="')
+        self.assertIn('sed -e "s|NEW-KEY|$(openssl rand -base64 32)|" -e "s|NEW-PASSWORD|$(openssl rand -hex 16)|"', ex)
         self.assertFalse(os.path.exists(os.path.join(ROOT, "secrets.yaml")))
 
 

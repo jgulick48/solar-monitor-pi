@@ -6,7 +6,7 @@
 # its ESPHome integration.
 #
 # Setup (esphome/README.md has the details):
-#   1. Copy secrets.example.yaml to secrets.yaml and fill it in.
+#   1. Make secrets.yaml from secrets.example.yaml (the command at its top fills in a new key and password).
 #   2. Flash once over USB (hold BOOT, press RESET): esphome run boiler-probes.yaml. After that it updates over the
 #      network.
 #   3. Plug each probe into its port (below). Each port is its own bus with one probe, so there are no addresses to
