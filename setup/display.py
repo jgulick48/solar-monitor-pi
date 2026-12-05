@@ -187,6 +187,8 @@ INSTANT = {
     "gen": ss.GEN_POWER,
     # charging the inverters didn't do: a generator on a DC charger (Chargeverter); see genlog.py
     "ext_charge": ss.EXT_CHARGE,
+    # the battery's own power from its BMS (W, + charging): the battery tile's figure while a DC charger runs
+    "bms_power": ss.BMS_POWER,
     # what is going into the battery (W, + charging), averaged over 10 minutes: the battery's own figure where the
     # inverters report it (it includes a DC charger), else the inverters' charge minus discharge
     "charge_rate": f"avg_over_time((({ss.BMS_POWER}) or (sum(lxp_p_charge) - sum(lxp_p_discharge)))[10m:1m])",
@@ -714,6 +716,11 @@ def data(stack, site):
     vals = dict(_cached("instant", 5, lambda: {k: vm_instant(q) for k, q in INSTANT.items()}))
     if (vals.get("ext_charge") or 0) > 500:  # same threshold as genlog: a generator on a DC charger is running
         vals["gen"] = (vals.get("gen") or 0) + vals["ext_charge"]
+        # The battery tile: "battery" is what the inverters move, and a DC charger goes around them, so the tile said
+        # "discharging" (the house's draw) while the battery was charging (seen on site: -0.6 kW shown at +3.7 kW).
+        # Take the battery's own current; without it, the inverters' figure plus what the charger adds.
+        bms = vals.get("bms_power")
+        vals["battery"] = bms if bms is not None else (vals.get("battery") or 0) + vals["ext_charge"]
     series = _cached("range", 300, lambda: {k: vm_series(q) for k, q in RANGE.items()})
     tzname = site.get("time_zone") or ss.host_timezone()
     try:

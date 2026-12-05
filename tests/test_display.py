@@ -89,6 +89,38 @@ class Display(unittest.TestCase):
             self.assertIn(needle, ss.EXT_CHARGE)
         self.assertNotIn("max(lxp_batt_current_bms) * max(lxp_v_bat)", open(advisor.__file__).read())
 
+    def test_battery_power_with_a_dc_charger(self):
+        """A generator on a DC charger (Chargeverter) charges the battery around the inverters, which only see the
+        house's draw: the battery tile and Home Assistant's battery power showed "discharging" (seen on site: -0.6 kW
+        while 70 A went in). With a charger detected the figure is the battery's own."""
+        vm = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeVM)
+        threading.Thread(target=vm.serve_forever, daemon=True).start()
+        old_vm, old_values = display.VM, dict(FakeVM.values)
+        display.VM = f"http://127.0.0.1:{vm.server_port}"
+        stack = tempfile.mkdtemp()
+        os.makedirs(os.path.join(stack, "state"))
+        inv = "sum(lxp_p_charge) - sum(lxp_p_discharge)"
+        self.assertEqual(display.INSTANT["bms_power"], ss.hold(ss.BMS_POWER))
+        try:
+            def now(**vals):
+                FakeVM.values = {**old_values, **vals}
+                display._cache.clear()
+                return display.data(stack, SITE)["now"]
+            # the charger running: 3.7 kW into the battery, the inverters taking 0.6 kW out for the house
+            n = now(**{inv: -600, ss.EXT_CHARGE: 4300, ss.BMS_POWER: 3700})
+            self.assertEqual((n["battery"], n["gen"]), (3700, 4300))
+            display._cache.clear()
+            self.assertEqual(display.ha_status(stack, SITE)["battery_power"], 3700)
+            # no BMS figure at that moment: the inverters' figure plus the charger's
+            self.assertEqual(now(**{inv: -600, ss.EXT_CHARGE: 4300})["battery"], 3700)
+            # no charger (or under the 500 W that counts as one): the inverters' figure, as before
+            self.assertEqual(now(**{inv: -600, ss.BMS_POWER: -640})["battery"], -600)
+            self.assertEqual(now(**{inv: 2300, ss.EXT_CHARGE: 300, ss.BMS_POWER: 2600})["battery"], 2300)
+        finally:
+            display.VM, FakeVM.values = old_vm, old_values
+            display._cache.clear()
+            vm.shutdown()
+
     def test_house_energy_uses_eps_when_the_load_counter_is_zero(self):
         # checked against VictoriaMetrics v1.156: 6000XP x2 (load 0, eps 7.1 + 6.6) -> 13.7; 18kPV (load 20, eps 15) -> 20
         self.assertEqual(display.INSTANT["used_today"], ss.hold(ss.LOAD_ENERGY_DAY))
