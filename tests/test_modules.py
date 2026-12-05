@@ -208,7 +208,7 @@ class Modules(unittest.TestCase):
 
     def test_weather_radar_setting(self):
         """The radar takes a turn with the cameras on the screen: off by default; its time window is two sliders, how
-        long ago and how far ahead, up to 2 hours each; the page gets the window, the zoom and the site's place
+        long ago (up to 6 hours) and how far ahead (up to 12), 2 hours each to start with; the page gets the window, the zoom and the site's place
         (rounded: a map, not an address), and nothing without a place."""
         import importlib
         import wx
@@ -218,9 +218,9 @@ class Modules(unittest.TestCase):
         self.assertEqual((s["radar_on"], s["radar_back"], s["radar_ahead"], s["radar_zoom"]), (False, 120, 120, 7))
         form = weather.form_section(self.stack)
         self.assertIn("<input type='checkbox' name='wx_radar_on' value='1' style='width:auto'>", form)
-        self.assertIn('<input type="range" name="wx_radar_back" id="wx_radar_back" dir="rtl" value="120" min="0" max="120" step="15" '
+        self.assertIn('<input type="range" name="wx_radar_back" id="wx_radar_back" dir="rtl" value="120" max="360" min="0" step="15" '
                       'oninput="wxRadarWindow(this.form)">', form)        # right to left: its right end is "now"
-        self.assertIn('<input type="range" name="wx_radar_ahead" id="wx_radar_ahead" value="120" min="0" max="120" step="15" '
+        self.assertIn('<input type="range" name="wx_radar_ahead" id="wx_radar_ahead" value="120" max="720" min="0" step="15" '
                       'oninput="wxRadarWindow(this.form)">', form)
         self.assertIn('<b id="wx_radar_window">the past 2 h to 2 h ahead (forecast)</b>', form)
         self.assertNotIn('name="wx_radar"', form)                # the four fixed choices are gone
@@ -238,7 +238,9 @@ class Modules(unittest.TestCase):
         for sent, kept in (({"wx_radar_on": "1", "wx_radar_back": "45", "wx_radar_ahead": "90"}, (True, 45, 90)),
                            ({"wx_radar_on": "1", "wx_radar_back": "0", "wx_radar_ahead": "0"}, (True, 0, 0)),
                            ({"wx_radar_back": "30", "wx_radar_ahead": "15"}, (False, 30, 15)),       # the box unticked
-                           ({"wx_radar_on": "1", "wx_radar_back": "50", "wx_radar_ahead": "600"}, (True, 120, 120)),   # not a step
+                           ({"wx_radar_on": "1", "wx_radar_back": "360", "wx_radar_ahead": "720"}, (True, 360, 720)),  # the widest
+                           ({"wx_radar_on": "1", "wx_radar_back": "50", "wx_radar_ahead": "735"}, (True, 120, 120)),   # not a step; too far
+                           ({"wx_radar_on": "1", "wx_radar_back": "375", "wx_radar_ahead": "600"}, (True, 120, 600)),
                            ({"wx_radar_on": "yes", "wx_radar_back": "x"}, (False, 120, 120))):
             weather.form_save(self.stack, {**base, **sent})
             s = modules.settings(self.stack, "weather")
@@ -266,6 +268,9 @@ class Modules(unittest.TestCase):
                 self.assertEqual(modules.display_data(self.stack, site, None)["radar"]["zoom"], kept)
             self.assertEqual(weather.radar(site, {"radar_on": True, "radar_zoom": 3, "radar_back": 500, "radar_ahead": "x"}),
                              {"back": 120, "ahead": 120, "zoom": 7, "lat": 39.739, "lon": -104.99, "h12": True})
+            self.assertEqual(weather.radar(site, {"radar_on": True, "radar_back": 360, "radar_ahead": 720})["ahead"], 720)
+            for text in ("(left: 6 h ago, right: now)", "(left: now, right: 12 h ahead)", "more so the\nfurther ahead it looks"):
+                self.assertIn(text, weather.form_section(self.stack))
             for bad in ({}, {"latitude": "", "longitude": ""}, {"latitude": "89", "longitude": "10"}, {"latitude": "x", "longitude": "1"}):
                 self.assertIsNone(modules.display_data(self.stack, bad, None)["radar"])
             # only in the rotation while there is something to see: rain or snow now, or a storm alert

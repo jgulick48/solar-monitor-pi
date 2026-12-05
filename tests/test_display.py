@@ -601,7 +601,7 @@ class Radar(unittest.TestCase):
         el = self.PAGE.split("function radarElement(cfg){", 1)[1].split("function withRadar", 1)[0]
         self.assertIn("z=[6,7,8,9].includes(cfg.zoom)?cfg.zoom:RADAR_Z;", el)
         # the time window comes with them too, held to 0 to 120 minutes each way
-        self.assertIn("back=Math.min(120,Math.max(0,+cfg.back||0)), ahead=Math.min(120,Math.max(0,+cfg.ahead||0)), wantFc=ahead>0", el)
+        self.assertIn("back=Math.min(360,Math.max(0,+cfg.back||0)), ahead=Math.min(720,Math.max(0,+cfg.ahead||0)), wantFc=ahead>0", el)
         self.assertIn("frames=radarFrames(back,ahead,Date.now(),init);", el)
         self.assertIn('imgs(radarTiles(cfg.lat,cfg.lon,w,h,z,256),"https://tile.openstreetmap.org",z,256);', el)
         self.assertIn("tiles=radarTiles(cfg.lat,cfg.lon,w,h,z-1,512);", el)
@@ -624,6 +624,7 @@ const now=Date.UTC(2026,11,5,0,47,30), init=Date.UTC(2026,11,4,22,0,0);
 const names=(b,a,i)=>radarFrames(b,a,now,i).map(f=>(f.fc?"F ":"P ")+radarStamp(f.t)+" "+f.layer.split("/").pop());
 console.log(JSON.stringify({now:names(0,0,init), past:names(120,0,init), next:names(0,120,init), both:names(120,120,init),
   norun:names(120,120,null), stale:names(0,120,now-20*3600000), part:names(45,30,init), short:names(15,15,init),
+  p4:names(240,0,init), p6:names(360,0,init), f6:names(0,360,init), f12:names(0,720,init), all:names(360,720,init).length,
   tiles:radarTiles(39.74,-104.99,960,540,6,512), base:radarTiles(39.74,-104.99,960,540,7,256),
   when:[radarWhen({t:now-3600000,fc:false},now,false),radarWhen({t:now-300000,fc:false},now,false),radarWhen({t:now+4500000,fc:true},now,false)]}));
 """)
@@ -643,6 +644,15 @@ console.log(JSON.stringify({now:names(0,0,init), past:names(120,0,init), next:na
         # a narrower window: 45 minutes back is four 10-minute frames and the newest; 30 ahead is two forecast frames
         self.assertEqual(out["part"], out["past"][-5:] + out["next"][1:3])
         self.assertEqual(out["short"], out["past"][-2:] + out["next"][1:2])
+        # longer windows: the frames further apart, so the loop stays about as long. Back: every 20 minutes to 4 hours,
+        # every 30 to 6. Ahead: every 30 minutes to 6 hours, every hour to 12 (minute 885 of the 22:00 run and before)
+        self.assertEqual((len(out["p4"]), out["p4"][0][:14], out["p4"][1][:14]), (13, "P 202612042040", "P 202612042100"))
+        self.assertEqual((len(out["p6"]), out["p6"][0][:14], out["p6"][1][:14]), (13, "P 202612041840", "P 202612041910"))
+        self.assertEqual([f.split(" ")[1][8:] for f in out["f6"][1:]], [f"{h:02d}{m:02d}" for h in range(1, 7) for m in (0, 30)][:12])
+        self.assertEqual(out["f6"][-1], "F 202612050630 hrrr::REFD-F0510-202612042200")
+        self.assertEqual([f.split(" ")[1][8:] for f in out["f12"][1:]], [f"{h:02d}00" for h in range(1, 13)])
+        self.assertEqual(out["f12"][-1], "F 202612051200 hrrr::REFD-F0840-202612042200")
+        self.assertEqual(out["all"], 25)                 # the widest window: 12 + 1 + 12 frames
         self.assertEqual(out["stale"], out["now"])       # a run too old to reach 2 hours ahead (18 h of forecast)
         # Denver at zoom 6 is in tile 13/24; six double-size tiles cover half a 1080p screen, with the site in the middle
         self.assertEqual(sorted((t["x"], t["y"]) for t in out["tiles"]), [(12, 23), (12, 24), (13, 23), (13, 24), (14, 23), (14, 24)])
