@@ -571,6 +571,65 @@ class PanelTilesFit(unittest.TestCase):
         self.assertIn("var(--ms,1)", value)
 
 
+class Radar(unittest.TestCase):
+    """The weather radar on the wall display: one more entry in the cameras' rotation, drawn by the page from map and
+    radar tiles (display.html: radarFrames, radarTiles, radarElement)."""
+    PAGE = (pathlib.Path(__file__).resolve().parent.parent / "setup" / "display.html").read_text()
+
+    def test_it_takes_a_turn_with_the_cameras(self):
+        self.assertIn("buildCams(withRadar(d.cameras,d.radar));", self.PAGE)
+        self.assertIn('function withRadar(cams,radar){ return radar?[...(cams||[]),{id:"radar",name:"Radar",kind:"radar",radar}]:(cams||[]); }',
+                      self.PAGE)
+        show = self.PAGE.split("async function showCams(){", 1)[1].split("\n}\n", 1)[0]
+        radar, local = show.index('if(c.kind==="radar"){'), show.index("if(!local){")
+        self.assertLess(radar, local)                    # shown on any screen: it isn't the box's own video
+        self.assertLess(show.index("if(screenDark){ dropPlayer(s)"), radar)       # and not while the screen is off
+        self.assertIn("el.ondisconnect=()=>{ timers.forEach(clearInterval); timers=[]; };", self.PAGE)   # dropPlayer stops it
+
+    def test_sources_and_credit(self):
+        for text in ('IEM="https://mesonet.agron.iastate.edu"', "/c/tile.py/1.0.0/ridge::USCOMP-N0Q-", "/cache/tile.py/1.0.0/hrrr::REFD-F",
+                     "/data/gis/images/4326/hrrr/refd_1080.json", '"https://tile.openstreetmap.org"',
+                     "Map © OpenStreetMap contributors · Radar: NWS, via Iowa Environmental Mesonet · Forecast: NOAA HRRR model"):
+            self.assertIn(text, self.PAGE)
+        self.assertIn("· forecast`", self.PAGE)          # a forecast frame says so
+
+    @unittest.skipUnless(__import__("shutil").which("node"), "needs node to run the page's own functions")
+    def test_frames_and_tiles(self):
+        """The page's own functions, run in node: which frames each time range shows, and where the tiles go."""
+        src = self.PAGE.split("const RADAR_Z=7", 1)[1].split("function radarElement(cfg){", 1)[0].split("\n", 1)[1]
+        script = ('const RADAR_Z=7, IEM="https://mesonet.agron.iastate.edu";\n' + src + """
+const now=Date.UTC(2026,11,5,0,47,30), init=Date.UTC(2026,11,4,22,0,0);
+const names=(m,i)=>radarFrames(m,now,i).map(f=>(f.fc?"F ":"P ")+radarStamp(f.t)+" "+f.layer.split("/").pop());
+console.log(JSON.stringify({now:names("now",init), past:names("past",init), next:names("next",init), both:names("both",init),
+  norun:names("both",null), stale:names("next",now-20*3600000),
+  tiles:radarTiles(39.74,-104.99,960,540,6,512), base:radarTiles(39.74,-104.99,960,540,7,256),
+  when:[radarWhen({t:now-3600000,fc:false},now,false),radarWhen({t:now-300000,fc:false},now,false),radarWhen({t:now+4500000,fc:true},now,false)]}));
+""")
+        out = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True,
+                                        env={**os.environ, "TZ": "UTC"}).stdout)
+        # the newest mosaic is the last 5-minute mark at least 6 minutes old
+        self.assertEqual(out["now"], ["P 202612050040 ridge::USCOMP-N0Q-202612050040"])
+        # the past 2 hours: every 10 minutes, oldest first, ending with the newest
+        self.assertEqual(len(out["past"]), 13)
+        self.assertEqual((out["past"][0], out["past"][-1]), ("P 202612042240 ridge::USCOMP-N0Q-202612042240", out["now"][0]))
+        # the next 2 hours: the newest observed frame, then the model every 15 minutes, as minutes into its 22:00 run
+        self.assertEqual(out["next"][0], out["now"][0])
+        self.assertEqual(out["next"][1:], [f"F 2026120501{m:02d} hrrr::REFD-F{180 + m:04d}-202612042200" for m in (0, 15, 30, 45)] +
+                         [f"F 2026120502{m:02d} hrrr::REFD-F{240 + m:04d}-202612042200" for m in (0, 15, 30, 45)])
+        self.assertEqual(out["both"], out["past"] + out["next"][1:])
+        self.assertEqual(out["norun"], out["past"])      # no model run known: the observed frames only
+        self.assertEqual(out["stale"], out["now"])       # a run too old to reach 2 hours ahead (18 h of forecast)
+        # Denver at zoom 6 is in tile 13/24; six double-size tiles cover half a 1080p screen, with the site in the middle
+        self.assertEqual(sorted((t["x"], t["y"]) for t in out["tiles"]), [(12, 23), (12, 24), (13, 23), (13, 24), (14, 23), (14, 24)])
+        home = next(t for t in out["tiles"] if (t["x"], t["y"]) == (13, 24))
+        self.assertTrue(home["left"] <= 480 < home["left"] + 512 and home["top"] <= 270 < home["top"] + 512)
+        for t in out["tiles"] + out["base"]:             # every tile shows at least partly
+            size = 512 if t in out["tiles"] else 256
+            self.assertTrue(-size < t["left"] < 960 and -size < t["top"] < 540)
+        self.assertEqual(len(out["base"]), 15)
+        self.assertEqual(out["when"], ["23:47 · 1 h ago", "00:42 · now", "02:02 · in 1 h 15 min · forecast"])
+
+
 class Rotation(unittest.TestCase):
     """A screen mounted on its side or upside down: the picture is turned by the compositor."""
 

@@ -1,5 +1,10 @@
 """Weather on the wall display, with the solar figures: now, the next hours and days, and (in the US) National
-Weather Service alerts. Fetching and the view are setup/wx.py; this is its switch, settings and schedule."""
+Weather Service alerts. Fetching and the view are setup/wx.py; this is its switch, settings and schedule.
+
+The radar (optional, United States) takes a turn with the cameras on the screen: the page draws it itself
+(display.html: radarElement) from map and radar pictures it loads straight from the internet, so nothing is fetched or
+kept here; this module only passes on the choice of time range and the site's place. It is only in the rotation
+while there is something to see: a storm alert is out, or the weather now is rain or snow (radar_wanted)."""
 import os
 
 import solar_setup as ss
@@ -10,6 +15,14 @@ LEGACY = ("state", "display.json")       # where the settings were before module
 DAYS = range(2, 8)
 PAGES = ((5, "5 seconds"), (8, "8 seconds"), (12, "12 seconds"), (20, "20 seconds"), (30, "30 seconds"),
          (0, "never (show only what fits)"))
+# the radar's time range on the screen: observed frames up to now, a forecast (the HRRR model) after it
+RADAR = (("off", "Off"), ("next", "Now to 2 hours ahead (forecast)"), ("now", "Just now"),
+         ("past", "The past 2 hours to now"), ("both", "The past 2 hours to 2 hours ahead"))
+# when the radar is worth a turn: the weather now (wx.CODES' icons), or a National Weather Service alert about a storm
+# or what falls from one (watches, warnings and advisories alike: "Winter Storm Watch", "Flood Advisory", ...)
+RADAR_ICONS = ("rain", "sleet", "snow", "thunder")
+RADAR_ALERTS = ("storm", "blizzard", "snow", "winter weather", "freezing", "sleet", "hurricane", "tropical", "tornado",
+                "thunder", "flood", "rain")
 
 
 def _legacy(stack):
@@ -32,10 +45,17 @@ def form_section(stack):
     s = modules.settings(stack, "weather")
     days = "".join(f"<option value='{n}'{' selected' if s['days'] == n else ''}>{n} days</option>" for n in DAYS)
     pages = "".join(f"<option value='{v}'{' selected' if s['page'] == v else ''}>{t}</option>" for v, t in PAGES)
+    radar = "".join(f"<option value='{v}'{' selected' if s.get('radar', 'off') == v else ''}>{t}</option>" for v, t in RADAR)
     return f"""<fieldset id="weather-display"><legend>Weather on the screen</legend>
 <small>Shown with the solar figures: now, the next hours and days, wind; National Weather Service alerts in the US.</small>
 <div class="row"><label>Forecast <select name="wx_days">{days}</select></label>
-<label>When they don't all fit, show the next ones every <select name="wx_page">{pages}</select></label></div></fieldset>"""
+<label>When they don't all fit, show the next ones every <select name="wx_page">{pages}</select></label></div>
+<div class="row"><label>Weather radar, taking turns with the cameras <select name="wx_radar">{radar}</select></label></div>
+<small>United States only. The radar is in the rotation only while a storm watch, warning or advisory is out or the
+weather now is rain or snow. It is a moving map around the site's place (Site details): what the National Weather
+Service's radars saw, and after "now" what the HRRR weather model expects, which is a forecast and can be wrong. The
+screen's browser loads the map from OpenStreetMap and the radar from the Iowa Environmental Mesonet, so those two
+see the box's internet address and roughly where the map is.</small></fieldset>"""
 
 
 def form_save(stack, form):
@@ -43,14 +63,43 @@ def form_save(stack, form):
     def pick(name, allowed, default):
         v = form.get(name, "")
         return int(v) if str(v).isdigit() and int(v) in allowed else default
-    modules.save(stack, "weather", {"days": pick("wx_days", DAYS, 7), "page": pick("wx_page", dict(PAGES), 8)})
+    radar = form.get("wx_radar", "off")
+    modules.save(stack, "weather", {"days": pick("wx_days", DAYS, 7), "page": pick("wx_page", dict(PAGES), 8),
+                                    "radar": radar if radar in dict(RADAR) else "off"})
     return []
+
+
+def radar_wanted(view):
+    """view: wx.view()'s result. True while it is raining or snowing now, or a storm alert is out."""
+    if not view:
+        return False
+    now = view.get("now")
+    if isinstance(now, dict) and now.get("icon") in RADAR_ICONS:
+        return True
+    return any(word in str(a.get("event") or "").lower() for a in view.get("alerts") or []
+               if isinstance(a, dict) for word in RADAR_ALERTS)
+
+
+def radar(site, mode):
+    """What the page needs to draw the radar ({"mode", "lat", "lon", "h12"}), or None when it is off or the site
+    has no place yet."""
+    if mode not in dict(RADAR) or mode == "off":
+        return None
+    try:
+        lat, lon = float(site["latitude"]), float(site["longitude"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (-85 <= lat <= 85 and -180 <= lon <= 180):
+        return None
+    return {"mode": mode, "lat": round(lat, 3), "lon": round(lon, 3), "h12": wx.h12(site)}
 
 
 def display_data(stack, site, now):
     import modules
     s = modules.settings(stack, "weather")
-    return {"weather": wx.view(stack, site, now), "wx_days": s["days"], "wx_page": s["page"]}
+    view = wx.view(stack, site, now)
+    return {"weather": view, "wx_days": s["days"], "wx_page": s["page"],
+            "radar": radar(site, s.get("radar", "off")) if radar_wanted(view) else None}
 
 
 MODULE = Module(
@@ -60,7 +109,7 @@ MODULE = Module(
     order=40,
     default_enabled=True,
     detect=detect,
-    defaults={"days": 7, "page": 8},
+    defaults={"days": 7, "page": 8, "radar": "off"},
     migrate=migrate,
     form_section=form_section,
     form_save=form_save,

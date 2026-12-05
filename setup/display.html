@@ -18,6 +18,19 @@ solar-cam video{width:100%;height:100%;object-fit:cover;display:block}
 .cam.ring{box-shadow:inset 0 0 0 calc(var(--u)*.5) var(--bad)}
 .cam .badge{position:absolute;z-index:2;right:14px;top:10px;font-size:calc(var(--u)*1.4);font-weight:700;color:#000;
 background:var(--warn);border-radius:8px;padding:.1em .5em;display:none}.cam.hot .badge{display:block}.cam.ring .badge{background:var(--bad);color:#fff}
+/* the weather radar in a camera's place: a darkened map, one layer of radar tiles per frame, the site's dot */
+.radar{position:absolute;inset:0;overflow:hidden;background:#0b0f14}
+.radar img{position:absolute;max-width:none}
+.radar .map{position:absolute;inset:0;filter:invert(1) hue-rotate(180deg) brightness(.7) contrast(.9)}
+.radar .fr{position:absolute;inset:0;opacity:0}.radar .fr.on{opacity:.82}
+.radar .dot{position:absolute;left:50%;top:50%;width:calc(var(--u)*.8);height:calc(var(--u)*.8);margin:calc(var(--u)*-.4) 0 0 calc(var(--u)*-.4);
+border-radius:50%;background:#fff;box-shadow:0 0 0 calc(var(--u)*.2) #000}
+.radar .rlbl{position:absolute;z-index:2;right:14px;top:10px;font-size:calc(var(--u)*1.3);font-weight:600;text-shadow:0 1px 4px #000;text-align:right}
+.radar .rlbl.fc{color:var(--warn)}
+.radar .rbar{position:absolute;z-index:2;left:0;right:0;bottom:0;height:calc(var(--u)*.35);background:#0008}
+.radar .rbar i{position:absolute;left:0;top:0;bottom:0;background:var(--fg)}.radar .rbar.fc i{background:var(--warn)}
+.radar .rbar b{position:absolute;top:calc(var(--u)*-.35);bottom:0;width:2px;background:var(--fg)}
+.radar .rattr{position:absolute;z-index:2;left:8px;bottom:calc(var(--u)*.6);font-size:calc(var(--u)*.6);color:#fffc;text-shadow:0 1px 2px #000}
 .cam .msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:calc(var(--u)*1.4);padding:0 8%;text-align:center}
 #info{display:flex;flex-direction:column;padding:calc(var(--u)*1.6) calc(var(--u)*1.8);gap:calc(var(--u)*1.1);min-width:0;height:100vh;overflow:hidden}
 #top{display:flex;justify-content:space-between;align-items:baseline}
@@ -150,6 +163,87 @@ async function camElement(id){
   el.src=`ws://127.0.0.1:1984/api/ws?src=${encodeURIComponent(id)}`;
   return el;
 }
+// Weather radar (the weather module's setting; United States): it takes a turn in the cameras' place like one more
+// camera. The page draws it itself: OpenStreetMap tiles darkened, with one layer of radar tiles per frame on top.
+//   observed: the NWS radars' composite (NEXRAD N0Q) from the Iowa Environmental Mesonet, every 10 minutes of the
+//             past 2 hours and the newest (5-minute mosaics, a few minutes behind);
+//   forecast: the HRRR model's simulated reflectivity from the same place, every 15 minutes to 2 hours ahead, from
+//             the model run its refd_1080.json names (runs come hourly, 2 to 3 hours behind the clock).
+// modes: "now" (one frame), "past" (2 h to now), "next" (now to 2 h ahead), "both".
+const RADAR_Z=7, IEM="https://mesonet.agron.iastate.edu";    // map zoom: about 900 km across half a 1080p screen
+function radarStamp(t){return new Date(t).toISOString().replace(/[-:T]/g,"").slice(0,12)}    // UTC YYYYMMDDHHMM
+function radarFrames(mode,now,init){
+  const m5=300000, t0=Math.floor((now-360000)/m5)*m5, out=[];      // the newest mosaic that is surely there
+  const seen=t=>({t,fc:false,layer:`${IEM}/c/tile.py/1.0.0/ridge::USCOMP-N0Q-${radarStamp(t)}`});
+  if(mode==="past"||mode==="both")for(let k=12;k>=1;k--)out.push(seen(t0-k*600000));
+  out.push(seen(t0));
+  if((mode==="next"||mode==="both")&&init){
+    const q=900000;
+    for(let t=Math.ceil((now+1)/q)*q;t<=now+7200000;t+=q){
+      const min=Math.round((t-init)/60000);
+      if(min>0&&min<=1080&&min%15===0)out.push({t,fc:true,layer:`${IEM}/cache/tile.py/1.0.0/hrrr::REFD-F${String(min).padStart(4,"0")}-${radarStamp(init)}`});
+    }
+  }
+  return out;
+}
+// the tiles of zoom z, drawn `size` px wide, that cover a w x h box with (lat, lon) at its centre: [{x,y,left,top}]
+function radarTiles(lat,lon,w,h,z,size){
+  const n=2**z, s=Math.sin(lat*Math.PI/180), fx=(lon+180)/360*n, fy=(0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n, out=[];
+  for(let x=Math.floor(fx-w/2/size);x<=Math.floor(fx+w/2/size);x++)
+    for(let y=Math.floor(fy-h/2/size);y<=Math.floor(fy+h/2/size);y++)
+      if(y>=0&&y<n)out.push({x:((x%n)+n)%n,y,left:Math.round(w/2+(x-fx)*size),top:Math.round(h/2+(y-fy)*size)});
+  return out;
+}
+function radarWhen(f,now,h12){
+  const clock=new Date(f.t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit",hour12:!!h12});
+  const m=Math.round(Math.abs(f.t-now)/60000), dur=m>=60?Math.floor(m/60)+" h"+(m%60?" "+m%60+" min":""):m+" min";
+  return f.fc?`${clock} · in ${dur} · forecast`:m<=12?`${clock} · now`:`${clock} · ${dur} ago`;
+}
+function radarElement(cfg){
+  const el=document.createElement("div"); el.className="radar";
+  el.innerHTML='<div class="map"></div><div class="frames"></div><div class="dot"></div><div class="rlbl"></div>'+
+    '<div class="rbar"><i></i><b></b></div><div class="rattr">Map © OpenStreetMap contributors · Radar: NWS, via Iowa Environmental Mesonet · Forecast: NOAA HRRR model</div>';
+  const wantFc=cfg.mode==="next"||cfg.mode==="both";
+  let frames=[], layers=new Map(), idx=0, hold=0, init=null, size="", timers=[];
+  const imgs=(tiles,url,z,px)=>tiles.map(t=>`<img alt="" src="${url}/${z}/${t.x}/${t.y}.png" style="left:${t.left}px;top:${t.top}px;width:${px}px;height:${px}px" onerror="this.style.visibility='hidden'">`).join("");
+  function show(i){
+    if(!frames.length)return; idx=i%frames.length; const f=frames[idx], now=Date.now();
+    for(const [k,d] of layers)d.classList.toggle("on",k===f.layer);
+    const l=el.querySelector(".rlbl"); l.textContent=radarWhen(f,now,cfg.h12)+(wantFc&&!init?" · no forecast yet":""); l.classList.toggle("fc",f.fc);
+    const bar=el.querySelector(".rbar"), span=frames[frames.length-1].t-frames[0].t;
+    bar.style.display=span?"":"none"; bar.classList.toggle("fc",f.fc);
+    if(span){ bar.querySelector("i").style.width=((f.t-frames[0].t)/span*100).toFixed(1)+"%";
+      bar.querySelector("b").style.left=(Math.min(1,Math.max(0,(now-frames[0].t)/span))*100).toFixed(1)+"%"; }
+  }
+  function build(){
+    const w=el.clientWidth, h=el.clientHeight; if(!w||!h)return;
+    if(size!==w+"x"+h){      // first time, or the layout changed: the tiles sit somewhere else
+      size=w+"x"+h; layers.clear(); el.querySelector(".frames").innerHTML="";
+      el.querySelector(".map").innerHTML=imgs(radarTiles(cfg.lat,cfg.lon,w,h,RADAR_Z,256),"https://tile.openstreetmap.org",RADAR_Z,256);
+    }
+    frames=radarFrames(cfg.mode,Date.now(),init);
+    const keep=new Set(frames.map(f=>f.layer)), tiles=radarTiles(cfg.lat,cfg.lon,w,h,RADAR_Z-1,512);   // radar tiles a zoom coarser, drawn double: a quarter of the pictures
+    for(const [k,d] of layers)if(!keep.has(k)){d.remove();layers.delete(k)}
+    for(const f of frames)if(!layers.has(f.layer)){
+      const d=document.createElement("div"); d.className="fr"; d.innerHTML=imgs(tiles,f.layer,RADAR_Z-1,512);
+      el.querySelector(".frames").appendChild(d); layers.set(f.layer,d);
+    }
+    show(Math.min(idx,frames.length-1));
+  }
+  async function run(){      // which model run the forecast comes from
+    try{ const r=await fetch(IEM+"/data/gis/images/4326/hrrr/refd_1080.json",{cache:"no-store"}), t=Date.parse((await r.json()).model_init_utc);
+      init=t&&Date.now()-t<8*3600000?t:null; }catch(e){ init=null }
+    build();
+  }
+  setTimeout(()=>{ build(); if(wantFc)run(); },0);
+  timers.push(setInterval(build,300000));
+  if(wantFc)timers.push(setInterval(run,600000));
+  // the loop: a frame every 0.6 s, a longer look at the last one
+  timers.push(setInterval(()=>{ if(frames.length<2)return; if(idx===frames.length-1&&hold++<4)return; hold=0; show(idx+1); },600));
+  el.ondisconnect=()=>{ timers.forEach(clearInterval); timers=[]; };
+  return el;
+}
+function withRadar(cams,radar){ return radar?[...(cams||[]),{id:"radar",name:"Radar",kind:"radar",radar}]:(cams||[]); }
 // Cameras: up to two on screen at a time, rotating every 15 s through all of them. A camera with a
 // detection (UniFi Protect events, /display/events) comes to the front with a coloured frame and a label
 // and stays there until a minute after the last event; a doorbell ring wins. Only cameras on screen play.
@@ -193,6 +287,7 @@ async function showCams(){
     if(screenDark){ dropPlayer(s); s.cam=null; continue; }
     if(s.cam===c.id)continue;
     dropPlayer(s); s.cam=c.id; const m=s.el.querySelector(".msg"); m.textContent="";
+    if(c.kind==="radar"){ s.player=radarElement(c.radar); s.el.insertBefore(s.player,s.el.firstChild); continue; }
     if(!local){m.textContent="Cameras show on the box's own screen";continue}
     if(c.problem&&/H\.265/.test(c.problem)){m.textContent=c.problem;continue}   // can't play it: say why instead of a black box
     try{ s.player=await camElement(c.id); s.el.insertBefore(s.player,s.el.firstChild); }
@@ -417,7 +512,7 @@ async function tick(){
   soundCfg={sounds:d.sounds||{},volume:d.volume,quiet:d.sound_quiet,off:!!d.quiet_hours,speak:!!d.speak,mode:d.speak_mode||"after",
     cooldown:+(d.sound_cooldown??60),gap:+(d.sound_gap??5),doorbellAlways:d.doorbell_always!==false};
   $("name").textContent=d.name;$("clock").textContent=d.time;$("date").textContent=d.date;
-  buildCams(d.cameras);
+  buildCams(withRadar(d.cameras,d.radar));
   const n=d.now||{};
   const soc=n.soc; $("soc").querySelector(".v").textContent=soc==null?"--":Math.round(soc)+"%";
   $("socfill").style.width=(soc||0)+"%";
