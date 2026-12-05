@@ -48,6 +48,7 @@ ain_port_x = 96.0;         // AIN_PORTS' x there: on the same 16 mm pitch as the
 ct_jack_y = [41.0, 28.0];
 ct_axis_h = 2.5;           // the jack's bore centre above the carrier (half its 5 mm body)
 ct_hole_d = 8.5;           // the plug's moulded body reaches 2.7 mm into the wall (a round hole prints fine this size)
+ct_label_size = 2.6;       // CT1 and CT2, under the holes: they must fit between the screw tab's top and the hole (3.85 mm)
 heat_c = 10.0;             // HEAT block's centre, carrier y
 
 /* [ESP32-P4-ETH, from Waveshare's drawing] */
@@ -255,8 +256,9 @@ module labels() {
         engrave("A1", car_x0 + ain_port_x, 0, split + 3.5, "front", 3.5);
         engrave("A2", car_x0 + ain_port_x, 0, split + 3.5, "back", 3.5);
     }
-    for (i = [0 : 1])                                           // under each CT jack's hole, on the base
-        engrave(["CT1", "CT2"][i], 0, car_y0 + ct_jack_y[i], car_z + car_t + ct_axis_h - ct_hole_d / 2 - 3, "right", 3);
+    for (i = [0 : 1])                                           // under each CT jack's hole, on the base: half way
+        engrave(["CT1", "CT2"][i], 0, car_y0 + ct_jack_y[i],    // between the screw tab's top and the hole's bottom
+                (tab_t + car_z + car_t + ct_axis_h - ct_hole_d / 2) / 2, "right", ct_label_size);
     engrave("HEAT", 0, car_y0 + heat_c, split + 3.5, "right", 3.5);
     engrave("USB", 0, esp_y0 + board_w / 2, split + 9, "right", 3);
     if (sens) engrave("SENS", 0, car_y0 + sens_y, split + 3.5, "left", 2.8);    // on the cover, above the slot in the base
