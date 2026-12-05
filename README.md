@@ -447,9 +447,13 @@ was: no generator tile or advice, no log or reminders.
 
 **When to stop it.** While a hand-started generator runs, the box repeats the same overnight calculation from the
 battery's level now, at any time of day: "Keep the generator running about 40 min more: about 2.7 kWh more is needed
-to last until the sun is back", using the charge rate measured over the last 10 minutes (or the Chargeverter's amps).
-When the battery will last with a margin (the larger of 0.5 kWh and 5% of the battery): "The generator can be shut
-down." That is said once per run by the wall display's voice and sent as a notification; Home Assistant has
+(a battery level of about 74%) to last until the sun is back", using the charge rate measured over the last 10 minutes
+(or the Chargeverter's amps). It also looks past tonight with the solar forecast, as far as charging now can matter
+(until the sun has filled the battery again): when tomorrow is dull, as in a storm, a battery that lasts the night is
+not enough, and it says "... to last until the sun is back on Sunday". If even a full battery won't reach the next
+sunny day it says to expect another run. A storm warning's checklist names the same level ("charge the battery to
+at least 88%"). When the battery will last with a margin (the larger of 0.5 kWh and 5% of the battery): "The
+generator can be shut down." That is said once per run by the wall display's voice and sent as a notification; Home Assistant has
 *Site generator can stop*. It only advises: an auto-start generator follows the inverter's own stop setting.
 
 **Following a run.** For a generator somebody has to walk out to, the box follows each run as it happens (both

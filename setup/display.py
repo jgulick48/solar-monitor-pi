@@ -509,6 +509,71 @@ def _day_names(days, today):
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
+def charge_to_last(site, now_vals, now, tz, fc=None, load=None):
+    """How much more charge the battery needs now to get through the days ahead on the forecast solar and the
+    expected use, hour by hour as outlook() does, staying above the alert level with a margin (the larger of 0.5 kWh
+    and 5% of the battery). It looks as far as charging now can matter: until the sun has filled the battery again
+    (from then on the battery is the same whatever goes in today), or the forecast's end.
+    {"need_kwh": to put in now (0: enough; never more than fits), "target_soc": the level that is, "low_at": local
+     datetime of the lowest point, "full_short_kwh": what is still missing with the battery full (0: full is enough)}
+    or None without a forecast, battery size or usual use."""
+    try:
+        kwh = int(site["battery_count"]) * float(site["battery_kwh_each"])
+        floor = float(site.get("low_soc_alert") or 25)
+    except (KeyError, TypeError, ValueError):
+        return None
+    soc, load_w = now_vals.get("soc"), now_vals.get("load_avg_3d") or now_vals.get("load_avg_24h")
+    load = load or (_flat(load_w) if load_w and load_w > 0 else None)
+    if not fc or not fc.get("hours") or soc is None or kwh <= 0 or load is None:
+        return None
+    headroom, usable, margin = (100 - floor) / 100 * kwh, (soc - floor) / 100 * kwh, max(0.5, 0.05 * kwh)
+    nts, last = now.timestamp(), now.date() + dt.timedelta(days=OUTLOOK_DAYS)
+    steps = []                                       # (local start of the hour, net kWh: solar less use)
+    for t, kw in fc["hours"]:
+        start = dt.datetime.fromtimestamp(t - 3600, tz)
+        if t <= nts or start.date() > last:
+            continue
+        part = min(1.0, (t - nts) / 3600)
+        steps.append((start, kw * part - load(start) * part))
+    if len(steps) < 24:
+        return None
+
+    def lowest(e):
+        low, at = e, now
+        for start, net in steps:
+            gain = net * (CHARGE_EFFICIENCY if net > 0 else 1.0)
+            if net > 0 and e + gain >= headroom:     # the sun has filled it: what went in today no longer matters
+                break
+            e += gain
+            if e < low:
+                low, at = e, start + dt.timedelta(hours=1)
+        return low, at
+
+    room = max(0.0, headroom - usable)
+    low, at = lowest(usable)
+    need, full_short = 0.0, 0.0
+    if low < margin:
+        low_full, at_full = lowest(headroom)
+        if low_full < margin:                        # even a full battery doesn't last: fill it, and run again later
+            need, full_short, at = room, margin - low_full, at_full
+        else:
+            a, b = 0.0, room
+            while b - a > 0.05:
+                m = (a + b) / 2
+                a, b = (a, m) if lowest(usable + m)[0] >= margin else (m, b)
+            need = b
+            at = lowest(usable + need)[1]
+    return {"need_kwh": round(need, 1), "target_soc": min(100, math.ceil(soc + need / kwh * 100)), "low_at": at,
+            "full_short_kwh": round(full_short, 1)}
+
+
+def _sun_back(low_at, now):
+    """" on Sunday" for a lowest point later than tomorrow morning (the sun is back that day, or the next when the
+    low point is in the evening); "" when it is the coming night, which the plain "until the sun is back" covers."""
+    day = low_at.date() + dt.timedelta(days=1 if low_at.hour >= 15 else 0)
+    return f" on {day.strftime('%A')}" if day > now.date() + dt.timedelta(days=1) else ""
+
+
 def outlook(site, now_vals, now, tz, fc=None, load=None, alerts=None, propane=None):
     """The next 5 days: forecast solar against the expected use, with the battery simulated hour by hour from its
     level now. A day is dull when its solar is less than its use. Speaks when at least 2 of the days are dull and
@@ -580,8 +645,14 @@ def outlook(site, now_vals, now, tz, fc=None, load=None, alerts=None, propane=No
         if gen != "none":
             todo.append("check the generator's fuel and oil" if not (propane is not None and site.get("generator_fuel") == "propane")
                         else f"check the generator's oil (propane is at {propane:.0f}%)")
-            if soc < 90 and gen == "manual":
-                todo.append(f"charge the battery (now {soc:.0f}%)")
+            if gen == "manual":                      # how full it has to be to get through the dull days
+                far = charge_to_last(site, now_vals, now, tz, fc, load)
+                if far and far["full_short_kwh"] > 0:
+                    todo.append(f"charge the battery full (now {soc:.0f}%)")
+                elif far and far["need_kwh"] > 0:
+                    todo.append(f"charge the battery to at least {far['target_soc']}% (now {soc:.0f}%)")
+                elif soc < 90:
+                    todo.append(f"charge the battery (now {soc:.0f}%)")
         elif soc < 90:
             todo.append(f"save the battery (now {soc:.0f}%)")
         todo.append("charge phones and lights")
@@ -602,6 +673,9 @@ def generator_stop_advice(site, now_vals, now, tz, fc=None, load=None):
       "run":  keep it running, with how long from the charge rate measured over the last 10 minutes (or the
               charger's amps, or just the kWh);
       "stop": it can be shut down.
+    When the days after are dull too (a storm), a battery that lasts the night is not enough: charge_to_last() looks
+    as far as the forecast goes, and the larger need counts, with the day the sun is back.
+    The advice names the battery level to charge to ("target_soc").
     Advice only: an auto-start generator follows the inverter's own stop setting."""
     if (now_vals.get("gen") or 0) < GEN_RUNNING_W:
         return None
@@ -611,8 +685,14 @@ def generator_stop_advice(site, now_vals, now, tz, fc=None, load=None):
     kwh = int(site["battery_count"]) * float(site["battery_kwh_each"])
     short = max(0.5, 0.05 * kwh) - adv["lowest_kwh"]
     base = {k: adv.get(k) for k in ("sunset", "sunrise", "sunrise_soc", "forecast_tomorrow_kwh")}
+    far, until, again = charge_to_last(site, now_vals, now, tz, fc, load), "", ""
+    if far and far["need_kwh"] > max(short, 0.0) + 0.3:      # the dull days after tonight need more than tonight does
+        short, until = far["need_kwh"], _sun_back(far["low_at"], now)
+        if far["full_short_kwh"] > 0:
+            again = (f" Even full, the battery will be about {far['full_short_kwh']:.0f} kWh short before the sun is "
+                     f"back{until}: expect to run the generator again.")
     if short <= 0:
-        return dict(base, level="ok", phase="stop", need_kwh=0.0, run_hours=0.0, text=(
+        return dict(base, level="ok", phase="stop", need_kwh=0.0, run_hours=0.0, target_soc=None, text=(
             f"The generator can be shut down: the battery will last until the sun is back "
             f"(about {adv['sunrise_soc']}% at sunrise)."))
     rate_kw = (now_vals.get("charge_rate") or 0) / 1000
@@ -624,8 +704,10 @@ def generator_stop_advice(site, now_vals, now, tz, fc=None, load=None):
         run = charger_run(site, short, now_vals.get("vbat"))
         hours = run and run["hours"]
         how_long = f"about {duration(hours)} more" if hours else "for now"
-    return dict(base, level="warn", phase="run", need_kwh=round(short, 1), run_hours=hours, text=(
-        f"Keep the generator running {how_long}: about {short:.1f} kWh more is needed to last until the sun is back."))
+    target = min(100, math.ceil(now_vals["soc"] + short / kwh * 100))
+    return dict(base, level="warn", phase="run", need_kwh=round(short, 1), run_hours=hours, target_soc=target, text=(
+        f"Keep the generator running {how_long}: about {short:.1f} kWh more is needed (a battery level of about "
+        f"{target}%) to last until the sun is back{until}.{again}"))
 
 
 def data(stack, site):

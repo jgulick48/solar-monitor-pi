@@ -251,6 +251,66 @@ class Display(unittest.TestCase):
         noon = dt.datetime(2026, 11, 21, 12, 0, tzinfo=DENVER)
         self.assertEqual(display.generator_stop_advice(SITE, {**base, "soc": 30, "gen": 4500}, noon, DENVER)["phase"], "run")
 
+    def test_stop_advice_looks_past_a_dull_tomorrow(self):
+        """A battery that lasts the night is not enough when the next day is dull (a storm): the stop advice and the
+        storm checklist say how full the battery has to be to reach the next sunny day."""
+        now = dt.datetime(2026, 11, 24, 18, 0, tzinfo=DENVER)             # a Tuesday evening
+
+        def fc(daily):                   # kWh of solar on each of the next days, spread over 9 AM to 3 PM
+            hours = []
+            for h in range(0, 24 * (len(daily) + 1)):
+                t = now.replace(hour=0) + dt.timedelta(hours=h)
+                kw = daily[h // 24 - 1] / 6 if h >= 24 and 9 <= t.hour < 15 else 0.0
+                hours.append([int((t + dt.timedelta(hours=1)).timestamp()), kw])
+            return {"hours": hours}
+        vals = {"soc": 64, "load_avg_3d": 500, "gen": 4500, "charge_rate": 3700}     # 12 kWh a day; 30.72 kWh battery
+        # 11.98 kWh above the floor. Tonight to 9 AM takes 7.5; Wednesday's 4 kWh adds 1 (less 5%); the night after
+        # takes 9 more: 3.55 kWh below the floor on Thursday at 9 AM. With the 1.54 kWh margin: about 5.1 kWh more.
+        dull = fc([4, 30, 30, 30, 30])
+        far = display.charge_to_last(SITE, vals, now, DENVER, dull)
+        self.assertAlmostEqual(far["need_kwh"], 5.1, delta=0.2)
+        self.assertEqual(far["target_soc"], math.ceil(64 + far["need_kwh"] / 30.72 * 100))
+        self.assertEqual((far["low_at"].strftime("%A %H"), far["full_short_kwh"]), ("Thursday 09", 0.0))
+        adv = display.generator_stop_advice(SITE, vals, now, DENVER, dull)
+        self.assertEqual((adv["level"], adv["phase"], adv["need_kwh"], adv["target_soc"]),
+                         ("warn", "run", far["need_kwh"], far["target_soc"]))
+        self.assertEqual(adv["run_hours"], math.ceil(far["need_kwh"] / 3.7 * 12) / 12)
+        self.assertEqual(adv["text"], f"Keep the generator running about {display.duration(adv['run_hours'])} more: "
+                                      f"about {far['need_kwh']:.1f} kWh more is needed (a battery level of about "
+                                      f"{far['target_soc']}%) to last until the sun is back on Thursday.")
+        # charged that far, it can be shut down
+        done = display.generator_stop_advice(SITE, {**vals, "soc": far["target_soc"] + 1}, now, DENVER, dull)
+        self.assertEqual((done["phase"], done["target_soc"]), ("stop", None))
+        # a sunny tomorrow: tonight is all that counts, and 64% lasts it
+        sunny = fc([30, 30, 30, 30, 30])
+        self.assertEqual(display.charge_to_last(SITE, vals, now, DENVER, sunny)["need_kwh"], 0.0)
+        self.assertEqual(display.generator_stop_advice(SITE, vals, now, DENVER, sunny)["phase"], "stop")
+        # dull days after a sunny one don't count: the sun fills the battery first, whatever goes in today
+        self.assertEqual(display.charge_to_last(SITE, vals, now, DENVER, fc([30, 2, 2, 30, 30]))["need_kwh"], 0.0)
+        # three dull days at 24 kWh a day: more than the battery holds. Fill it, and expect to run again
+        heavy = {**vals, "load_avg_3d": 1000}
+        far = display.charge_to_last(SITE, heavy, now, DENVER, fc([2, 2, 2, 30, 30]))
+        self.assertAlmostEqual(far["need_kwh"], (100 - 64) / 100 * 30.72, delta=0.1)
+        self.assertEqual(far["target_soc"], 100)
+        self.assertGreater(far["full_short_kwh"], 20)
+        adv = display.generator_stop_advice(SITE, heavy, now, DENVER, fc([2, 2, 2, 30, 30]))
+        self.assertIn("(a battery level of about 100%)", adv["text"])
+        self.assertRegex(adv["text"], r" Even full, the battery will be about \d+ kWh short before the sun is back on "
+                                      r"\w+day: expect to run the generator again\.$")
+        # without a forecast there is nothing to look ahead with
+        self.assertIsNone(display.charge_to_last(SITE, vals, now, DENVER, None))
+        self.assertIsNone(display.charge_to_last({}, vals, now, DENVER, dull))
+        # the storm checklist names the level too
+        storm = [{"event": "Winter Storm Warning"}]
+        o = display.outlook(SITE, vals, now, DENVER, dull, alerts=storm)
+        self.assertEqual(o["checklist"][1], f"charge the battery to at least {display.charge_to_last(SITE, vals, now, DENVER, dull)['target_soc']}% (now 64%)")
+        self.assertEqual(display.outlook(SITE, heavy, now, DENVER, fc([2, 2, 2, 30, 30]), alerts=storm)["checklist"][1],
+                         "charge the battery full (now 64%)")
+        self.assertEqual(display.outlook(SITE, vals, now, DENVER, sunny, alerts=storm)["checklist"][1],
+                         "charge the battery (now 64%)")
+        self.assertNotIn("charge the battery", " ".join(
+            display.outlook(SITE, {**vals, "soc": 95}, now, DENVER, sunny, alerts=storm)["checklist"]))
+
     def test_spare_power(self):
         """Solar the house can't use or store: said when the battery is (nearly) full and there is at least 1 kW
         beyond the expected use for an hour."""
