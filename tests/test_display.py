@@ -541,6 +541,15 @@ class PanelTilesFit(unittest.TestCase):
     """A module's tiles hold text of any length in a box of fixed height: the page sizes them to fit."""
     PAGE = (pathlib.Path(__file__).resolve().parent.parent / "setup" / "display.html").read_text()
 
+    def test_date_and_time_share_a_line(self):
+        """The date sits beside the time, not under it: one line less at the top for the rest of the page. A long
+        site name is cut short with "..." before it can push them off the line."""
+        self.assertIn('<div id="when"><div id="date"></div><div id="clock">--:--</div></div>', self.PAGE)
+        self.assertIn("#when{display:flex;align-items:baseline;", self.PAGE)
+        self.assertRegex(self.PAGE, r"#when\{[^}]*flex:none;white-space:nowrap\}")
+        self.assertRegex(self.PAGE, r"#name\{[^}]*min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\}")
+        self.assertNotIn("#date{text-align", self.PAGE.replace(" ", ""))        # nothing stacks it under the time again
+
     def test_tiles_are_refitted_wherever_their_room_changes(self):
         self.assertIn("function fitTiles(box,g)", self.PAGE)
         show = self.PAGE.split("function showPanel(){", 1)[1].split("\nsetInterval", 1)[0]

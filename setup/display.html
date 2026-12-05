@@ -20,9 +20,12 @@ solar-cam video{width:100%;height:100%;object-fit:cover;display:block}
 background:var(--warn);border-radius:8px;padding:.1em .5em;display:none}.cam.hot .badge{display:block}.cam.ring .badge{background:var(--bad);color:#fff}
 .cam .msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:calc(var(--u)*1.4);padding:0 8%;text-align:center}
 #info{display:flex;flex-direction:column;padding:calc(var(--u)*1.6) calc(var(--u)*1.8);gap:calc(var(--u)*1.1);min-width:0;height:100vh;overflow:hidden}
-#top{display:flex;justify-content:space-between;align-items:baseline}
-#name{font-size:calc(var(--u)*2);font-weight:600}#clock{font-size:calc(var(--u)*2.6);font-variant-numeric:tabular-nums}
-#date{color:var(--muted);font-size:calc(var(--u)*1.1);text-align:right}
+#top{display:flex;justify-content:space-between;align-items:baseline;gap:calc(var(--u)*1)}
+#name{font-size:calc(var(--u)*2);font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#clock{font-size:calc(var(--u)*2.6);font-variant-numeric:tabular-nums}
+/* the date and the time on one line (the date used to sit under the time: a line of height the notes can use) */
+#when{display:flex;align-items:baseline;gap:calc(var(--u)*.8);flex:none;white-space:nowrap}
+#date{color:var(--muted);font-size:calc(var(--u)*1.1)}
 #tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(var(--u)*1)}
 .nocam #tiles{grid-template-columns:repeat(5,1fr)}
 .tile{background:var(--panel);border-radius:14px;padding:calc(var(--u)*1) calc(var(--u)*1.2);min-width:0}
@@ -87,7 +90,7 @@ padding:calc(var(--u)*.8) calc(var(--u)*1);min-height:calc(var(--u)*7);border-le
 /* Burn-in protection (see the script): layouts rotate every 20 minutes and the page drifts a few pixels */
 #wrap{transition:opacity .6s,transform 2s}#wrap.fade{opacity:0}
 #wrap.swap #cams{order:2}#wrap.swap{grid-template-columns:50vw 50vw}#wrap.swap.nocam{grid-template-columns:100vw 0}
-#wrap.flip #info{flex-direction:column-reverse}#wrap.flip #top{flex-direction:row-reverse}#wrap.flip #date{text-align:left}
+#wrap.flip #info{flex-direction:column-reverse}#wrap.flip #top{flex-direction:row-reverse}
 #wrap.rtl #tiles{direction:rtl}#wrap.rtl #tiles .tile{direction:ltr}
 /* A screen on its side: cameras side by side on top, the figures below */
 @media (orientation:portrait){:root{--u:min(1.9vw,1.15vh)}
@@ -113,7 +116,7 @@ solar-cam video{object-fit:contain}
 </style></head><body>
 <div id="wrap" class="nocam"><div id="cams"></div>
 <div id="info">
- <div id="top"><div id="name">Solar</div><div><div id="clock">--:--</div><div id="date"></div></div></div>
+ <div id="top"><div id="name">Solar</div><div id="when"><div id="date"></div><div id="clock">--:--</div></div></div>
  <div id="tiles">
   <div class="tile" id="soc"><div class="k">Battery</div><div class="v">--</div><div id="socbar"><div id="socfill"></div></div><div class="s"></div><div class="s" id="runtime" style="margin-top:calc(var(--u)*.6);white-space:normal"></div><div class="s" id="sochigh" style="margin-top:calc(var(--u)*.6);white-space:normal"></div></div>
   <div class="tile" id="pv"><div class="k">Solar</div><div class="v" style="color:var(--solar)">--</div><div class="s"></div></div>
