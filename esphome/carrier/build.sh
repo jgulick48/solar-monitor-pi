@@ -5,7 +5,7 @@
 # also as its analog option (build_board.py: ANALOG), "ain" after the parts: tht-ain, din-smd-ain-508 ... Default: all 16.
 # Needs Docker and freerouting.jar (https://github.com/freerouting/freerouting/releases, v2.1.0) in this folder.
 # Output: fab/<variant>/ with the KiCad board, Gerbers + drill (zipped for the PCB maker), DRC report, renders,
-# and for SMD the JLCPCB BOM and placement files.
+# and for SMD the JLCPCB BOM and placement files, and README.md: the part for every spot (parts_readme.py).
 set -eu
 cd "$(dirname "$0")"
 KICAD="docker run --rm -u $(id -u):$(id -g) -e HOME=/w -v $PWD:/w -w /w kicad/kicad:9.0"
@@ -51,4 +51,5 @@ for v in ${*:-tht smd din-tht din-smd tht-508 smd-508 din-tht-508 din-smd-508 \
     $KICAD python3 jlc_files.py "$o/carrier-$v-placed-bom-raw.csv" "$o/carrier-$v-pos.csv" \
       "$o/carrier-$v-jlc-bom.csv" "$o/carrier-$v-jlc-cpl.csv"
   fi
+  $KICAD python3 parts_readme.py "$v"
 done

@@ -73,6 +73,8 @@ under each one; the earlier boards had the jacks 1.8 mm further in, with no notc
 
 ## Through-hole parts (THT version)
 
+Each board's own folder, `fab/<variant>/README.md`, lists the part for every spot on that variant, with a shopping list; `parts_readme.py` generates it from the board file.
+
 Soldered to the board (checked against `fab/tht/carrier-tht.kicad_pcb`):
 
 | Ref | Qty | Part | Notes |
@@ -255,6 +257,8 @@ through-hole on the SMD boards too):
 | `build.sh` | The whole build in Docker: place, route with [Freerouting](https://github.com/freerouting/freerouting) 2.1.0, ground pours, DRC, Gerbers, drill files, renders, and for SMD the JLCPCB files. Variants: `tht`, `smd`, `din-tht`, `din-smd` with 3.81 mm blocks, and the same four with `-508` for 5.08 mm blocks, and each of the eight with `-ain` after the parts (`tht-ain`, `din-smd-ain-508`) for the analog option (all sixteen by default) |
 | `schematic.py`, `schematic.svg` | The circuit diagram above and the script that draws it (plain Python, no KiCad needed) |
 | `jlc_files.py` | JLCPCB's BOM and placement (CPL) files for the SMD version |
+| `parts_readme.py` | Writes `fab/<variant>/README.md`: which part goes in each spot of that board, a shopping list and the parts that are not soldered (plain Python, no KiCad needed; `--check` reports out-of-date files). `build.sh` runs it |
+| `fab/<variant>/README.md` | The build sheet for that board, generated: do not edit by hand |
 | `fab/<variant>/carrier-*.kicad_pcb` | The routed board, to open in KiCad |
 | `fab/<variant>/carrier-*-gerbers.zip` | **Upload this to the PCB maker**: Gerbers and drill files |
 | `fab/smd*/` and `fab/din-smd*/`: `carrier-*-jlc-bom.csv`, `-cpl.csv` | For JLCPCB's assembly service (top side) |
