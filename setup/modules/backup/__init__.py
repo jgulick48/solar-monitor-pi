@@ -92,7 +92,7 @@ def page(stack, msg="", code=200):
         restore = """<h2>Restore</h2><form method="post" action="/backup/restore">
 <p>Replaces this box's settings, passwords, Home Assistant (accounts, dashboards, history) and the inverter history with the
 newest backup on the stick. Use it after replacing the SSD: flash the image, start the box, choose the stick above, then restore.
-It stops everything for a few minutes.</p>
+It stops everything for a few minutes. A backup made by a newer version than this box is refused: update this box first.</p>
 <label><input type="checkbox" name="confirm" value="1" style="width:auto"> Yes, replace everything on this box with the backup</label>
 <p><button>Restore from the stick</button></p></form>"""
     body = f"""<h1>Backups</h1>{('<div class="card">' + html.escape(msg) + '</div>') if msg else ''}
