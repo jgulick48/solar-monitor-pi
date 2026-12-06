@@ -386,8 +386,9 @@ again (a few minutes). The stick you restored from stays the box's backup stick.
 Each backup records the version of the box that made it. A box can restore a backup from its own version or an older
 one (the settings are brought up to date). A backup from a **newer** version than the box is refused, on `/restore` and
 on the Backups page: update the box first, then restore. Backups made before this was recorded have no version; they
-restore with a note saying so. Home Assistant alerts (and the start
-page shows it) when there has been no good backup for two days.
+restore with a note saying so.
+
+Home Assistant alerts (and the start page shows it) when there has been no good backup for two days.
 
 restic runs in a container (`backup` service in `stack/compose.yaml`, profile `backup`), so boxes updated from older
 versions download it on the first backup.
