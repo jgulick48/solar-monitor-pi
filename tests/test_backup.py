@@ -194,6 +194,80 @@ class Restore(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.stack, "go2rtc")))
 
 
+class Versions(unittest.TestCase):
+    """A backup says which version made it; a box can restore one from its own version or an older one, not a newer."""
+
+    def test_version_check(self):
+        self.assertEqual(backup.version_key("v0.2.77"), (0, 2, 77))
+        self.assertLess(backup.version_key("v0.2.9"), backup.version_key("v0.2.10"))     # numbers, not text
+        for bad in ("", "unknown", "main", "v1.x", "0.2.77; rm"):
+            self.assertIsNone(backup.version_key(bad), bad)
+        self.assertEqual(backup.version_check("v0.2.77", "v0.2.77")[0], "same")
+        self.assertEqual(backup.version_check("v0.2.70", "v0.2.77")[0], "older")
+        v, why = backup.version_check("v0.2.78", "v0.2.77")
+        self.assertEqual(v, "newer")
+        self.assertIn("v0.2.78", why)
+        self.assertIn("update this box first", why)
+        self.assertEqual(backup.version_check("", "v0.2.77")[0], "unknown")          # a backup from before the tag
+        self.assertEqual(backup.version_check("v0.2.77", "")[0], "unknown")
+
+    def test_box_version_and_the_snapshot_tag(self):
+        top = tempfile.mkdtemp()
+        stack = os.path.join(top, "stack")
+        os.makedirs(stack)
+        self.assertEqual(backup.box_version(stack), "")
+        write(os.path.join(top, "VERSION"), "v0.2.77\n")
+        self.assertEqual(backup.box_version(stack), "v0.2.77")
+        write(os.path.join(top, "VERSION"), "unknown\n")
+        self.assertEqual(backup.box_version(stack), "")
+        self.assertEqual(backup.snapshot_version({"tags": ["nightly", "version=v0.2.77"]}), "v0.2.77")
+        self.assertEqual(backup.snapshot_version({"tags": ["nightly"]}), "")
+        self.assertEqual(backup.snapshot_version({}), "")
+        self.assertEqual(backup.snapshot_version({"tags": ["version=nonsense"]}), "")
+
+    def test_a_backup_is_tagged_with_the_box_version(self):
+        with open(backup.__file__) as f:
+            src = f.read()
+        self.assertIn('*(["--tag", f"version={ver}"] if ver else [])', src)
+        self.assertIn('"version": snapshot_version(s)', src)
+
+
+class RestoreVersion(Restore):
+    """restore() looks at the newest backup's version before it stops or replaces anything."""
+
+    def setUp(self):
+        super().setUp()
+        self.tag, self.calls = "nightly", []        # (the inherited tests run with a backup that has no version)
+
+    def fake_restic(self, stack, *args, **kw):
+        if args[0] == "snapshots":
+            return json.dumps([{"hostname": "solar-monitor", "time": "2026-12-05T01:30:00", "tags": ["nightly", "version=v0.2.70"]},
+                               {"hostname": "solar-monitor", "time": "2026-12-06T01:30:00", "tags": ["nightly", self.tag]},
+                               {"hostname": "other", "time": "2026-12-07T01:30:00", "tags": ["version=v9.9.9"]}])
+        self.calls.append(args[0])
+        return super().fake_restic(stack, *args, **kw)
+
+    def run_restore(self, tag, box):
+        self.tag, self.calls = tag, []
+        with mock.patch.object(backup, "box_version", lambda stack: box):
+            return backup.restore(self.stack, "NEWSTICK")
+
+    def test_newer_backup_is_refused_before_anything_changes(self):
+        self.assertEqual(self.run_restore("version=v0.2.78", "v0.2.77"), 1)
+        self.assertEqual(self.calls, [])                                        # restic never restored
+        self.assertTrue(os.path.exists(os.path.join(self.stack, "state", "marker")))
+        self.assertFalse(os.path.exists(os.path.join(self.stack, "homeassistant")))
+        st = backup.record(self.stack)
+        self.assertEqual(st["result"], "error")
+        self.assertIn("newer than this box", st["message"])
+
+    def test_same_older_and_unknown_are_restored(self):
+        for tag, box in (("version=v0.2.77", "v0.2.77"), ("version=v0.2.70", "v0.2.77"), ("nightly", "v0.2.77"),
+                         ("version=v0.2.78", "")):
+            self.assertEqual(self.run_restore(tag, box), 0, (tag, box))
+            self.assertEqual(self.calls, ["restore"])
+
+
 class FindBackups(unittest.TestCase):
     def test_with_without_and_failing_sticks(self):
         third = {**STICK_A, "uuid": "CCCC-3333"}
@@ -358,6 +432,29 @@ class FirstSetupRestore(unittest.TestCase):
         self.assertEqual(st["result"], "error")
         self.assertTrue(st["message"].startswith("restore failed"))
         self.assertFalse(firstrestore.running(self.stack))
+
+
+    def test_a_backup_from_a_newer_version_cannot_be_picked(self):
+        newer = [{**SNAPS[-1], "version": "v0.2.99"}]
+        self.found = [{**STICK_A, "backups": newer, "error": ""}]
+        with mock.patch.object(backup, "box_version", lambda stack: "v0.2.77"):
+            code, page = self.get("/restore")
+            self.assertIn("Can't be restored here", page)
+            self.assertIn("v0.2.99", page)
+            self.assertNotIn("type='radio'", page)
+            self.assertNotIn("<button>Restore</button>", page)
+            self.assertEqual(self.post("/restore", {"uuid": "AAAA-1111", "confirm": "1"})[0], 400)
+        self.assertEqual(self.runs, [])
+
+    def test_an_older_backup_can_be_picked_with_a_note(self):
+        self.found = [{**STICK_A, "backups": [{**SNAPS[-1], "version": "v0.2.70"}], "error": ""}]
+        with mock.patch.object(backup, "box_version", lambda stack: "v0.2.77"):
+            code, page = self.get("/restore")
+            self.assertIn("<b>Note</b>", page)
+            self.assertIn("older than this box", page)
+            self.assertIn("type='radio'", page)
+            self.assertEqual(self.post("/restore", {"uuid": "AAAA-1111", "confirm": "1"})[0], 200)
+        self.assertEqual(len(self.runs), 1)
 
 
 

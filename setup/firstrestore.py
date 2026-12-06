@@ -46,7 +46,17 @@ def status_html(stack):
     return ""
 
 
-def describe(k):
+def verdict(stack, k):
+    """version_check for a stick's newest backup: ("same" | "older" | "newer" | "unknown", sentence)."""
+    return engine.version_check(k["backups"][-1].get("version", ""), engine.box_version(stack))
+
+
+def restorable(stack, k):
+    """A stick this box can restore from: it has a backup, and not one made by a newer version than this box."""
+    return bool(k["backups"]) and verdict(stack, k)[0] != "newer"
+
+
+def describe(k, stack):
     """One line about a stick and what is on it."""
     name = f"{k['model'].strip() or 'USB stick'}, {k['size']}, {k['fstype']}" + (f", label {k['label']}" if k["label"] else "")
     if k["error"]:
@@ -57,6 +67,11 @@ def describe(k):
         b = k["backups"]
         what = (f"newest backup {html.escape(b[-1]['time'])}, {len(b)} backup{'s' if len(b) != 1 else ''}, "
                 + ("with the inverter history" if b[-1]["history"] else "without the inverter history"))
+        v, why = verdict(stack, k)
+        if v == "newer":
+            what += f". <b>Can't be restored here</b>: {html.escape(why)}"
+        elif v != "same":
+            what += f". <b>Note</b>: {html.escape(why)}"
     return f"{html.escape(name)}: {what}"
 
 
@@ -65,14 +80,14 @@ def page(stack, msg="", code=200, found=None):
     busy = running(stack)
     if found is None:
         found = [] if busy else engine.find_backups(stack)      # no mounting while a restore uses the stick
-    good = [k for k in found if k["backups"]]
+    good = [k for k in found if restorable(stack, k)]
     rows = []
     for k in found:
-        if k["backups"]:
+        if restorable(stack, k):
             rows.append(f"<label><input type='radio' name='uuid' value='{html.escape(k['uuid'])}' style='width:auto'"
-                        f"{' checked' if len(good) == 1 else ''}> {describe(k)}</label>")
+                        f"{' checked' if len(good) == 1 else ''}> {describe(k, stack)}</label>")
         else:
-            rows.append(f"<p>{describe(k)}</p>")
+            rows.append(f"<p>{describe(k, stack)}</p>")
     if busy:
         sticks = ""
     elif not found:
@@ -86,7 +101,7 @@ def page(stack, msg="", code=200, found=None):
 <label><input type="checkbox" name="confirm" value="1" style="width:auto"> Yes, replace everything on this box with the backup</label>
 <p><button>Restore</button></p></form>"""
     elif not busy:
-        form = sticks + ("<p><small>None of them has a backup to restore from.</small></p>" if found else "")
+        form = sticks + ("<p><small>None of them has a backup this box can restore from.</small></p>" if found else "")
     body = f"""<h1>Restore from a backup stick</h1>{('<div class="card">' + html.escape(msg) + '</div>') if msg else ''}{status_html(stack)}
 <p>This puts back what the old box had saved on its stick: its settings and passwords, Home Assistant (accounts and
 dashboards), the cameras, the Zigbee and Z-Wave networks and, if the backup has it, the inverter history. The box stops and
@@ -103,9 +118,9 @@ def start(stack, form, run=None):
     if running(stack):
         return page(stack, "A restore is already running.", 409)
     found = engine.find_backups(stack)
-    pick = [k for k in found if k["backups"] and k["uuid"] == form.get("uuid")]
+    pick = [k for k in found if restorable(stack, k) and k["uuid"] == form.get("uuid")]
     if not pick:
-        return page(stack, "Choose one of the sticks that has a backup on it.", 400, found)
+        return page(stack, "Choose one of the sticks that has a backup this box can restore.", 400, found)
     # Its own unit: the restore restarts the stack, and must outlive this request.
     cmd = ["systemd-run", "--unit=solar-restore", "--collect", "--no-block", sys.executable,
            os.path.join(SETUP_DIR, "backup.py"), "restore", "--stack", stack, "--uuid", pick[0]["uuid"]]

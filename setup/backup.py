@@ -30,6 +30,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import secrets
 import shutil
 import sqlite3
@@ -264,7 +265,8 @@ def run(stack):
                 # The snapshot directory itself only holds symlinks (which restic stores as links); the
                 # files are in each part directory's snapshots/<name>.
                 paths += [f"/data/vm/data/{p}/snapshots/{snap}" for p in VM_PARTS] + [f"/data/vm/snapshots/{snap}/metadata"]
-            restic(stack, "backup", "--host", "solar-monitor", "--tag", "nightly",
+            ver = box_version(stack)                # so a restore can tell whether this box is new enough for it
+            restic(stack, "backup", "--host", "solar-monitor", "--tag", "nightly", *(["--tag", f"version={ver}"] if ver else []),
                    "--exclude", f"/data/stack/homeassistant/{HA_DB}*", "--exclude", "/data/stack/homeassistant/tts",
                    "--exclude", "/data/stack/homeassistant/backups", "--exclude", "/data/stack/state/restore",
                    *paths)
@@ -285,14 +287,59 @@ def run(stack):
         shutil.rmtree(os.path.join(stack, "state", STAGING), ignore_errors=True)
 
 
+def box_version(stack):
+    """This box's installed version ("v0.2.77"), or "" when it has none (a source checkout)."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(stack)), "VERSION")) as f:
+            v = f.read().strip()
+    except OSError:
+        return ""
+    return v if version_key(v) else ""
+
+
+def version_key(v):
+    """"v0.2.77" -> (0, 2, 77), for comparing; None for anything that isn't a release number."""
+    m = re.fullmatch(r"v?(\d+(?:\.\d+){0,3})", (v or "").strip())
+    return tuple(int(n) for n in m.group(1).split(".")) if m else None
+
+
+def snapshot_version(snap):
+    """The version of the box that made a backup, from the snapshot's "version=" tag ("" for backups made before
+    the tag existed)."""
+    for t in snap.get("tags") or []:
+        if t.startswith("version=") and version_key(t[8:]):
+            return t[8:]
+    return ""
+
+
+def version_check(backup_v, box_v):
+    """Can a box at box_v restore a backup made at backup_v? ("same" | "older" | "newer" | "unknown", a sentence).
+    A newer box can take an older backup: settings are brought up to date as they are read. The other way round
+    can't work, because an older box doesn't know what the newer one saved, so "newer" is refused. "unknown" (no
+    version on one side) is allowed with a warning."""
+    b, x = version_key(backup_v), version_key(box_v)
+    if not b:
+        return "unknown", "this backup doesn't say which version made it (it is from before backups recorded that)"
+    if not x:
+        return "unknown", f"this backup was made by {backup_v}, and this box doesn't know its own version"
+    if b > x:
+        return "newer", (f"this backup was made by {backup_v}, which is newer than this box ({box_v}): update this "
+                         "box first, then restore")
+    if b < x:
+        return "older", (f"this backup was made by {backup_v}, older than this box ({box_v}): that works, the "
+                         "settings are brought up to date")
+    return "same", f"this backup was made by {backup_v}, the same version as this box"
+
+
 def stick_status(stack, uuid):
-    """Backups on a stick: [{time, id, paths}], newest last."""
+    """Backups on a stick: [{time, id, history, version}], newest last."""
     with Stick(uuid) as root:
         if not os.path.exists(os.path.join(root, "repo", "config")):
             return []
         snaps = json.loads(restic(stack, "snapshots", "--json") or "[]")
         return [{"time": s["time"][:19].replace("T", " "), "id": s["short_id"],
-                 "history": any("/data/vm/" in p for p in s.get("paths", []))} for s in snaps]
+                 "history": any("/data/vm/" in p for p in s.get("paths", [])),
+                 "version": snapshot_version(s)} for s in snaps]
 
 
 def find_backups(stack):
@@ -322,6 +369,13 @@ def restore(stack, uuid=None):
         with Stick(use) as root:
             if not os.path.exists(os.path.join(root, "key")):
                 raise RuntimeError("no backups on this stick")
+            # before anything is stopped or replaced: a backup from a newer version than this box is refused
+            snaps = [s for s in json.loads(restic(stack, "snapshots", "--json") or "[]") if s.get("hostname") == "solar-monitor"]
+            newest = max(snaps, key=lambda s: s.get("time", ""), default={})
+            verdict, why = version_check(snapshot_version(newest), box_version(stack))
+            if verdict == "newer":
+                raise RuntimeError(why)
+            log("restore:", why)
             shutil.rmtree(target, ignore_errors=True)
             subprocess.run(ss.compose_cmd(stack) + ["stop"], capture_output=True)
             restic(stack, "restore", "latest", "--host", "solar-monitor", "--target", "/data/stack/state/restore")
