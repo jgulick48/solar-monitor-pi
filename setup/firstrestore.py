@@ -109,11 +109,14 @@ def start(stack, form, run=None):
     # Its own unit: the restore restarts the stack, and must outlive this request.
     cmd = ["systemd-run", "--unit=solar-restore", "--collect", "--no-block", sys.executable,
            os.path.join(SETUP_DIR, "backup.py"), "restore", "--stack", stack, "--uuid", pick[0]["uuid"]]
+    # Said before it starts, so the restore's own result (it may fail at once) is never written over by this.
+    engine.record(stack, result="restoring", message="starting the restore", started=int(time.time()))
     try:
         r = (run or subprocess.run)(cmd, capture_output=True, text=True)
+        err = (r.stderr or "").strip()[-200:] if r.returncode else ""
     except OSError as e:
-        return page(stack, f"Could not start the restore: {e}", 500, found)
-    if r.returncode:
-        return page(stack, f"Could not start the restore: {(r.stderr or '').strip()[-200:]}", 500, found)
-    engine.record(stack, result="restoring", message="starting the restore", started=int(time.time()))
+        r, err = None, str(e)
+    if r is None or r.returncode:
+        engine.record(stack, result="error", message=f"restore failed: could not start it: {err}", last_error=int(time.time()))
+        return page(stack, f"Could not start the restore: {err}", 500, found)
     return page(stack, "Restoring: this takes a few minutes. Reload this page to see when it's done.", found=[])

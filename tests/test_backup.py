@@ -343,6 +343,23 @@ class FirstSetupRestore(unittest.TestCase):
         self.assertEqual(self.post("/restore", {"uuid": "AAAA-1111", "confirm": "1"})[0], 409)
         self.assertEqual(len(self.runs), 1)
 
+    def test_a_restore_that_cannot_start_does_not_look_like_one_running(self):
+        """If systemd-run refuses, the status says so: "restoring" left behind would lock the button for hours."""
+        self.fake_run = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", "Unit solar-restore.service exists")
+        for p in self.patches:
+            p.stop()
+        self.patches[1] = mock.patch.object(firstrestore.subprocess, "run", self.fake_run)
+        for p in self.patches:
+            p.start()
+        code, page = self.post("/restore", {"uuid": "AAAA-1111", "confirm": "1"})
+        self.assertEqual(code, 500)
+        self.assertIn("Could not start the restore", page)
+        st = backup.record(self.stack)
+        self.assertEqual(st["result"], "error")
+        self.assertTrue(st["message"].startswith("restore failed"))
+        self.assertFalse(firstrestore.running(self.stack))
+
+
 
 if __name__ == "__main__":
     unittest.main()
