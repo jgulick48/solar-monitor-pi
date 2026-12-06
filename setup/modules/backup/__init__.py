@@ -104,7 +104,8 @@ It stops everything for a few minutes. A backup made by a newer version than thi
 so it can be pulled out at any other time. It is never formatted: the backups go in a <code>solar-monitor-backup</code> folder.
 <b>The key to the backups is on the stick too</b> (so a new box can restore from the stick alone): whoever has the stick can read
 this box's passwords and camera links. Keep it in the Pi.</small></fieldset>
-<p><button>Save</button> &nbsp;<a href="/">Back</a></p></form>{restore}"""
+<p><button>Save</button> &nbsp;<a href="/">Back</a></p></form>{restore}
+<p><small>To hand this box on or start again from scratch, back up first, then <a href="/wipe">erase this box</a>.</small></p>"""
     return Response(code, "Backups", body)
 
 
