@@ -33,6 +33,7 @@ import checkup  # noqa: E402
 import configfile  # noqa: E402
 import battery  # noqa: E402
 import display  # noqa: E402
+import firstrestore  # noqa: E402
 import protect  # noqa: E402
 import screenpower as sp  # noqa: E402
 import genlog  # noqa: E402
@@ -572,7 +573,7 @@ def status_page(handler):
     rows = rows or "<tr><td colspan=6>No dongles found yet. They're scanned for every hour, or press <i>Scan now</i>.</td></tr>"
     banner = "" if site["_configured"] else (
         "<div class='card warn'><b>Finish setup:</b> enter the site's location, batteries and panels on the "
-        "<a href='/setup'>setup page</a> so the forecast, dashboards and alerts are right.</div>")
+        "<a href='/setup'>setup page</a> so the forecast, dashboards and alerts are right." + firstrestore.offer() + "</div>")
     kwh = round(int(site["battery_count"] or 0) * float(site["battery_kwh_each"] or 0), 1)
     kwp = round(sum(int(a["panels"] or 0) * int(a["panel_watts"] or 0) for a in site["arrays"]) / 1000, 2)
     summary = (f"{html.escape(site['name'])}: {kwh} kWh battery, {kwp} kW of panels, generator {html.escape(site['generator'])}, "
@@ -836,7 +837,8 @@ squarer screen stays side by side).</small>
         own = ("<div class='own-intro' id='own'><h2>Saved separately</h2><p><small>Each of these has its own button, which saves "
                "only that section, straight away. <b>Save site settings</b> doesn't include them, and they don't save "
                "changes made above.</small></p></div>" + own)
-    body = f"""<h1>Site setup</h1>{toast}{msg}
+    restore_offer = "" if site["_configured"] else f"<div class='card'>{firstrestore.offer()}</div>"
+    body = f"""<h1>Site setup</h1>{toast}{msg}{restore_offer}
 <p><small>Everything from <i>Optional features</i> to <i>Updates</i> is saved together with the <b>Save site settings</b>
 button at the bottom of the window. The test and restart buttons among them act straight away, with the saved settings.
 {own_note} To move these settings to another box, or bring another box's here: <a href="/config">Settings file</a>.</small></p>
@@ -1321,6 +1323,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, page("Panels and inverters", solarcheck.render(solarcheck.status(STACK))))
         elif self.path == "/setup":
             self.send(200, setup_page(load_site()))
+        elif url.path == "/restore":
+            if load_site()["_configured"]:           # a working box restores from the Backups page
+                return self.send(303, "", extra={"Location": "/backup"})
+            self.send(200, page("Restore", firstrestore.page(STACK)[1]))
         elif self.path == "/api/status":
             self.send(200, json.dumps({"site": load_site(), "inverters": ss.load_json(path("state", "inverters.json"), {})}),
                       "application/json")
@@ -1330,6 +1336,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.module_route("POST", self.path):
             return
+        if self.path == "/restore":
+            if load_site()["_configured"]:
+                return self.send(403, page("Restore", "<h1>Restore</h1><div class='card warn'>This box is already set up. "
+                                           "Restore from the <a href='/backup'>Backups page</a>.</div>"))
+            code, body = firstrestore.start(STACK, self.form())
+            return self.send(code, page("Restore", body))
         if self.path == "/config/preview":
             return self.send(200, config_preview(self.form(CONFIG_FORM_MAX)))
         if self.path == "/config/import":

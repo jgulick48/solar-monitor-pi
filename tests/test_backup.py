@@ -4,17 +4,20 @@ Run: python3 -m unittest discover -s tests -v"""
 import http.server
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "setup"))
 import backup  # noqa: E402
+import firstrestore  # noqa: E402
 import modules  # noqa: E402
 from modules import backup as backup_module  # noqa: E402
 
@@ -90,6 +93,369 @@ class Backup(unittest.TestCase):
         self.assertIn("last backup never", start)
         web.shutdown()
         web.server_close()
+
+
+STICK_A = {"uuid": "AAAA-1111", "path": "/dev/sdb1", "label": "OLDBOX", "fstype": "exfat", "size": "28.9G",
+           "model": "SanDisk Ultra Fit", "mounted": []}
+STICK_B = {**STICK_A, "uuid": "BBBB-2222", "label": "", "model": "Kingston <b>X</b>"}
+SNAPS = [{"time": "2026-12-01 01:30:05", "id": "a1", "history": True}, {"time": "2026-12-02 01:30:07", "id": "b2", "history": True}]
+
+
+def write(path, text="x"):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(text)
+
+
+class FakeStick:
+    """Stands in for backup.Stick: records which stick was mounted; the mount holds a key file."""
+    mounted = []
+
+    def __init__(self, uuid):
+        self.uuid = uuid
+
+    def __enter__(self):
+        FakeStick.mounted.append(self.uuid)
+        root = tempfile.mkdtemp()
+        write(os.path.join(root, "key"))
+        return root
+
+    def __exit__(self, *exc):
+        pass
+
+
+class Restore(unittest.TestCase):
+    """restore() against fakes: restic 'restores' a prepared tree, subprocess and the stick are faked."""
+
+    def setUp(self):
+        self.stack = tempfile.mkdtemp()
+        write(os.path.join(self.stack, "state", "marker"))
+        FakeStick.mounted = []
+        self.patches = [mock.patch.object(backup, "Stick", FakeStick), mock.patch.object(backup, "restic", self.fake_restic),
+                        mock.patch.object(backup.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "", "")),
+                        mock.patch.object(backup.ss, "compose_cmd", lambda stack: ["true"])]
+        for p in self.patches:
+            p.start()
+        self.backup_has = {"homeassistant", "go2rtc", "zigbee2mqtt", "zwave"}
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+
+    def fake_restic(self, stack, *args, **kw):
+        if args[0] == "restore":
+            src = os.path.join(stack, "state", "restore", "data", "stack")
+            for d in self.backup_has:
+                write(os.path.join(src, d, "from-backup"), d)
+            write(os.path.join(src, "state", "modules", "backup.json"),
+                  json.dumps({"version": 1, "enabled": True, "settings": {"uuid": "OLD-BOX-STICK", "history": False}}))
+            write(os.path.join(src, "state", "site.json"), "{}")
+        return ""
+
+    def test_without_uuid_uses_the_chosen_stick_and_keeps_its_settings(self):
+        backup.save_settings(self.stack, {"uuid": "CHOSEN", "history": True})
+        self.assertEqual(backup.restore(self.stack), 0)
+        self.assertEqual(FakeStick.mounted, ["CHOSEN"])
+        cfg = backup.settings(self.stack)
+        self.assertEqual((cfg["uuid"], cfg["history"]), ("CHOSEN", True))      # not the backup's stick or history
+        self.assertEqual(backup.record(self.stack)["result"], "restored")
+
+    def test_without_uuid_or_chosen_stick_it_refuses(self):
+        with self.assertRaises(SystemExit):
+            backup.restore(self.stack)
+
+    def test_by_uuid_uses_that_stick_and_keeps_it(self):
+        self.assertEqual(backup.restore(self.stack, "NEWSTICK"), 0)
+        self.assertEqual(FakeStick.mounted, ["NEWSTICK"])
+        cfg = backup.settings(self.stack)
+        self.assertEqual(cfg["uuid"], "NEWSTICK")
+        self.assertEqual(cfg["history"], False)           # no stick was chosen here: the backup's own setting stays
+
+    def test_by_uuid_keeps_the_history_choice_of_a_box_with_a_stick(self):
+        backup.save_settings(self.stack, {"uuid": "CHOSEN", "history": True})
+        backup.restore(self.stack, "NEWSTICK")
+        cfg = backup.settings(self.stack)
+        self.assertEqual((cfg["uuid"], cfg["history"]), ("NEWSTICK", True))
+
+    def test_radio_networks_come_back(self):
+        write(os.path.join(self.stack, "zigbee2mqtt", "old-file"))
+        backup.restore(self.stack, "NEWSTICK")
+        for d in ("zigbee2mqtt", "zwave", "homeassistant", "go2rtc"):
+            self.assertTrue(os.path.exists(os.path.join(self.stack, d, "from-backup")), d)
+        self.assertFalse(os.path.exists(os.path.join(self.stack, "zigbee2mqtt", "old-file")))   # replaced, not merged
+
+    def test_radio_networks_not_in_the_backup_are_left_alone(self):
+        self.backup_has = {"homeassistant"}
+        write(os.path.join(self.stack, "zigbee2mqtt", "mine"))
+        write(os.path.join(self.stack, "zwave", "mine"))
+        backup.restore(self.stack, "NEWSTICK")
+        self.assertTrue(os.path.exists(os.path.join(self.stack, "zigbee2mqtt", "mine")))
+        self.assertTrue(os.path.exists(os.path.join(self.stack, "zwave", "mine")))
+        self.assertFalse(os.path.exists(os.path.join(self.stack, "go2rtc")))
+
+
+class Versions(unittest.TestCase):
+    """A backup says which version made it; a box can restore one from its own version or an older one, not a newer."""
+
+    def test_version_check(self):
+        self.assertEqual(backup.version_key("v0.2.77"), (0, 2, 77))
+        self.assertLess(backup.version_key("v0.2.9"), backup.version_key("v0.2.10"))     # numbers, not text
+        for bad in ("", "unknown", "main", "v1.x", "0.2.77; rm"):
+            self.assertIsNone(backup.version_key(bad), bad)
+        self.assertEqual(backup.version_check("v0.2.77", "v0.2.77")[0], "same")
+        self.assertEqual(backup.version_check("v0.2.70", "v0.2.77")[0], "older")
+        v, why = backup.version_check("v0.2.78", "v0.2.77")
+        self.assertEqual(v, "newer")
+        self.assertIn("v0.2.78", why)
+        self.assertIn("update this box first", why)
+        self.assertEqual(backup.version_check("", "v0.2.77")[0], "unknown")          # a backup from before the tag
+        self.assertEqual(backup.version_check("v0.2.77", "")[0], "unknown")
+
+    def test_box_version_and_the_snapshot_tag(self):
+        top = tempfile.mkdtemp()
+        stack = os.path.join(top, "stack")
+        os.makedirs(stack)
+        self.assertEqual(backup.box_version(stack), "")
+        write(os.path.join(top, "VERSION"), "v0.2.77\n")
+        self.assertEqual(backup.box_version(stack), "v0.2.77")
+        write(os.path.join(top, "VERSION"), "unknown\n")
+        self.assertEqual(backup.box_version(stack), "")
+        self.assertEqual(backup.snapshot_version({"tags": ["nightly", "version=v0.2.77"]}), "v0.2.77")
+        self.assertEqual(backup.snapshot_version({"tags": ["nightly"]}), "")
+        self.assertEqual(backup.snapshot_version({}), "")
+        self.assertEqual(backup.snapshot_version({"tags": ["version=nonsense"]}), "")
+
+    def test_a_backup_is_tagged_with_the_box_version(self):
+        with open(backup.__file__) as f:
+            src = f.read()
+        self.assertIn('*(["--tag", f"version={ver}"] if ver else [])', src)
+        self.assertIn('"version": snapshot_version(s)', src)
+
+
+class RestoreVersion(Restore):
+    """restore() looks at the newest backup's version before it stops or replaces anything."""
+
+    def setUp(self):
+        super().setUp()
+        self.tag, self.calls = "nightly", []        # (the inherited tests run with a backup that has no version)
+
+    def fake_restic(self, stack, *args, **kw):
+        if args[0] == "snapshots":
+            return json.dumps([{"hostname": "solar-monitor", "time": "2026-12-05T01:30:00", "tags": ["nightly", "version=v0.2.70"]},
+                               {"hostname": "solar-monitor", "time": "2026-12-06T01:30:00", "tags": ["nightly", self.tag]},
+                               {"hostname": "other", "time": "2026-12-07T01:30:00", "tags": ["version=v9.9.9"]}])
+        self.calls.append(args[0])
+        return super().fake_restic(stack, *args, **kw)
+
+    def run_restore(self, tag, box):
+        self.tag, self.calls = tag, []
+        with mock.patch.object(backup, "box_version", lambda stack: box):
+            return backup.restore(self.stack, "NEWSTICK")
+
+    def test_newer_backup_is_refused_before_anything_changes(self):
+        self.assertEqual(self.run_restore("version=v0.2.78", "v0.2.77"), 1)
+        self.assertEqual(self.calls, [])                                        # restic never restored
+        self.assertTrue(os.path.exists(os.path.join(self.stack, "state", "marker")))
+        self.assertFalse(os.path.exists(os.path.join(self.stack, "homeassistant")))
+        st = backup.record(self.stack)
+        self.assertEqual(st["result"], "error")
+        self.assertIn("newer than this box", st["message"])
+
+    def test_same_older_and_unknown_are_restored(self):
+        for tag, box in (("version=v0.2.77", "v0.2.77"), ("version=v0.2.70", "v0.2.77"), ("nightly", "v0.2.77"),
+                         ("version=v0.2.78", "")):
+            self.assertEqual(self.run_restore(tag, box), 0, (tag, box))
+            self.assertEqual(self.calls, ["restore"])
+
+
+class FindBackups(unittest.TestCase):
+    def test_with_without_and_failing_sticks(self):
+        third = {**STICK_A, "uuid": "CCCC-3333"}
+
+        def status(stack, uuid):
+            if uuid == "AAAA-1111":
+                return SNAPS
+            if uuid == "BBBB-2222":
+                return []
+            raise RuntimeError("could not mount the backup stick: wrong fs type")
+        with mock.patch.object(backup, "list_sticks", lambda: [STICK_A, STICK_B, third]), \
+                mock.patch.object(backup, "stick_status", status):
+            found = backup.find_backups("/nowhere")
+        self.assertEqual([k["uuid"] for k in found], ["AAAA-1111", "BBBB-2222", "CCCC-3333"])
+        self.assertEqual(found[0]["backups"], SNAPS)
+        self.assertEqual(found[1]["backups"], [])
+        self.assertIsNone(found[2]["backups"])
+        self.assertIn("wrong fs type", found[2]["error"])
+        self.assertEqual(found[0]["error"], "")
+
+
+class FirstSetupRestore(unittest.TestCase):
+    """/restore, and the option on / and /setup, on a box that is not set up and on one that is."""
+
+    def setUp(self):
+        os.environ["SOLAR_COMPOSE"] = "true"
+        import solar_web
+        self.web_mod = solar_web
+        self.stack = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.stack, "state"))
+        self.old, solar_web.STACK = solar_web.STACK, self.stack
+        self.found = [{**STICK_A, "backups": SNAPS, "error": ""}, {**STICK_B, "backups": [], "error": ""}]
+        self.runs = []
+        self.scans = []
+        self.patches = [mock.patch.object(backup, "find_backups", lambda stack: self.scans.append(1) or self.found),
+                        mock.patch.object(firstrestore.subprocess, "run", self.fake_run)]
+        for p in self.patches:
+            p.start()
+        self.web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), solar_web.Handler)
+        threading.Thread(target=self.web.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.web.server_port}"
+
+    def tearDown(self):
+        self.web.shutdown()
+        self.web.server_close()
+        for p in self.patches:
+            p.stop()
+        self.web_mod.STACK = self.old
+
+    def fake_run(self, cmd, **kw):
+        if cmd[0] == "systemd-run":                       # (subprocess is shared: other pages run their own commands)
+            self.runs.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    def get(self, p):
+        r = urllib.request.urlopen(self.base + p)
+        return r.status, r.read().decode()
+
+    def post(self, p, form):
+        req = urllib.request.Request(self.base + p, data=urllib.parse.urlencode(form).encode(), method="POST")
+        try:
+            r = urllib.request.urlopen(req)
+            return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, e.read().decode()
+
+    def configure(self):
+        write(os.path.join(self.stack, "state", "site.json"), json.dumps({"name": "Home", "time_zone": "America/Denver"}))
+
+    def test_unconfigured_box_offers_it_without_scanning(self):
+        for p in ("/", "/setup"):
+            self.assertIn("href='/restore'", self.get(p)[1], p)
+        self.assertEqual(self.scans, [])                  # no mounting for a page view of / or /setup
+
+    def test_configured_box_does_not_offer_it(self):
+        self.configure()
+        for p in ("/", "/setup"):
+            self.assertNotIn("/restore", self.get(p)[1], p)
+
+    def test_page_lists_sticks_and_preselects_the_only_one_with_a_backup(self):
+        code, page = self.get("/restore")
+        self.assertEqual(code, 200)
+        self.assertIn("newest backup 2026-12-02 01:30:07, 2 backups, with the inverter history", page)
+        self.assertIn("no backup on this stick", page)
+        self.assertEqual(page.count("type='radio'"), 1)
+        self.assertRegex(page, r"value='AAAA-1111'[^>]*checked")
+        self.assertIn("Kingston &lt;b&gt;X&lt;/b&gt;", page)         # from the stick: escaped
+
+    def test_page_with_two_restorable_sticks_preselects_none(self):
+        self.found[1]["backups"] = SNAPS[:1]
+        page = self.get("/restore")[1]
+        self.assertEqual(page.count("type='radio'"), 2)
+        self.assertNotIn("checked", page.split("<fieldset>")[1].split("</fieldset>")[0])
+
+    def test_page_shows_a_stick_error_and_no_stick(self):
+        self.found = [{**STICK_A, "backups": None, "error": "could not mount <it>"}]
+        page = self.get("/restore")[1]
+        self.assertIn("can't be read", page)
+        self.assertIn("could not mount &lt;it&gt;", page)
+        self.assertNotIn("<button>Restore</button>", page)
+        self.found = []
+        self.assertIn("Plug in the old box's backup stick", self.get("/restore")[1])
+
+    def test_page_shows_progress_and_disables_the_button(self):
+        backup.record(self.stack, result="restoring", message="restoring from the stick", started=int(time.time()))
+        page = self.get("/restore")[1]
+        self.assertIn("<b>Restoring</b>", page)
+        self.assertNotIn("<button>Restore</button>", page)
+        self.assertEqual(self.scans, [])                  # the stick is in use: not mounted again
+        backup.record(self.stack, result="error", message="restore failed: boom", started=int(time.time()))
+        page = self.get("/restore")[1]
+        self.assertIn("<b>Failed</b>: restore failed: boom", page)
+        self.assertIn("<button>Restore</button>", page)
+
+    def test_configured_box_is_sent_to_backups_and_refuses_the_post(self):
+        self.configure()
+        opener = urllib.request.build_opener(type("NoRedirect", (urllib.request.HTTPRedirectHandler,),
+                                                  {"redirect_request": lambda *a, **k: None}))
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            opener.open(self.base + "/restore")
+        e.exception.close()
+        self.assertEqual((e.exception.code, e.exception.headers["Location"]), (303, "/backup"))
+        code, _ = self.post("/restore", {"uuid": "AAAA-1111", "confirm": "1"})
+        self.assertEqual(code, 403)
+        self.assertEqual(self.runs, [])
+
+    def test_post_needs_a_known_stick_with_a_backup_and_the_tick(self):
+        for form in ({"uuid": "AAAA-1111"},                              # not ticked
+                     {"uuid": "ZZZZ-9999; reboot", "confirm": "1"},      # not one of the sticks
+                     {"uuid": "BBBB-2222", "confirm": "1"},              # a stick with no backup
+                     {"confirm": "1"}):
+            self.assertEqual(self.post("/restore", form)[0], 400, form)
+        self.assertEqual(self.runs, [])
+
+    def test_valid_post_starts_one_restore_of_that_stick(self):
+        code, page = self.post("/restore", {"uuid": "AAAA-1111", "confirm": "1"})
+        self.assertEqual(code, 200)
+        self.assertIn("Restoring", page)
+        self.assertEqual(len(self.runs), 1)
+        cmd = self.runs[0]
+        self.assertEqual(cmd[0], "systemd-run")
+        self.assertIn("--no-block", cmd)
+        self.assertEqual(cmd[cmd.index("restore"):], ["restore", "--stack", self.stack, "--uuid", "AAAA-1111"])
+        self.assertEqual(backup.record(self.stack)["result"], "restoring")
+        # a second press while it runs starts nothing more
+        self.assertEqual(self.post("/restore", {"uuid": "AAAA-1111", "confirm": "1"})[0], 409)
+        self.assertEqual(len(self.runs), 1)
+
+    def test_a_restore_that_cannot_start_does_not_look_like_one_running(self):
+        """If systemd-run refuses, the status says so: "restoring" left behind would lock the button for hours."""
+        self.fake_run = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", "Unit solar-restore.service exists")
+        for p in self.patches:
+            p.stop()
+        self.patches[1] = mock.patch.object(firstrestore.subprocess, "run", self.fake_run)
+        for p in self.patches:
+            p.start()
+        code, page = self.post("/restore", {"uuid": "AAAA-1111", "confirm": "1"})
+        self.assertEqual(code, 500)
+        self.assertIn("Could not start the restore", page)
+        st = backup.record(self.stack)
+        self.assertEqual(st["result"], "error")
+        self.assertTrue(st["message"].startswith("restore failed"))
+        self.assertFalse(firstrestore.running(self.stack))
+
+
+    def test_a_backup_from_a_newer_version_cannot_be_picked(self):
+        newer = [{**SNAPS[-1], "version": "v0.2.99"}]
+        self.found = [{**STICK_A, "backups": newer, "error": ""}]
+        with mock.patch.object(backup, "box_version", lambda stack: "v0.2.77"):
+            code, page = self.get("/restore")
+            self.assertIn("Can't be restored here", page)
+            self.assertIn("v0.2.99", page)
+            self.assertNotIn("type='radio'", page)
+            self.assertNotIn("<button>Restore</button>", page)
+            self.assertEqual(self.post("/restore", {"uuid": "AAAA-1111", "confirm": "1"})[0], 400)
+        self.assertEqual(self.runs, [])
+
+    def test_an_older_backup_can_be_picked_with_a_note(self):
+        self.found = [{**STICK_A, "backups": [{**SNAPS[-1], "version": "v0.2.70"}], "error": ""}]
+        with mock.patch.object(backup, "box_version", lambda stack: "v0.2.77"):
+            code, page = self.get("/restore")
+            self.assertIn("<b>Note</b>", page)
+            self.assertIn("older than this box", page)
+            self.assertIn("type='radio'", page)
+            self.assertEqual(self.post("/restore", {"uuid": "AAAA-1111", "confirm": "1"})[0], 200)
+        self.assertEqual(len(self.runs), 1)
+
 
 
 if __name__ == "__main__":
