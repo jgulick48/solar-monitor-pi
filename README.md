@@ -379,6 +379,29 @@ days.
 restic runs in a container (`backup` service in `stack/compose.yaml`, profile `backup`), so boxes updated from older
 versions download it on the first backup.
 
+## Erasing a box
+
+To hand a box on, or to start again, open **Setup** (or **Backups**) and choose **Erase this box** (`http://<pi>/wipe`).
+It puts the box back to how it was when the image was first flashed: "not set up yet". The software and its version stay.
+Everything that is the box's own goes: the site settings, passwords and keys, Home Assistant (accounts, devices,
+history), the camera, Zigbee and Z-Wave networks, the inverter history and the backup stick choice. SSH access and
+remote support are switched off, and their keys are removed from the Pi. Then the box makes its first-boot config again
+and starts, without a reboot. It takes a few minutes.
+
+It does not open or change a backup stick, and it keeps the network and Wi-Fi settings, the host name, the users and the
+Docker images. It can't undo what is outside the box: the Cloudflare tunnel and DNS name stay in your Cloudflare account,
+the boiler probe board keeps its firmware, and phones have to sign in to Home Assistant again.
+
+The page shows what will go and how old the newest backup is, and asks you to type the site's name and tick a box. There
+is no login on the setup pages, which is why it asks twice. From the command line:
+
+```
+sudo python3 /opt/solar-monitor/setup/wipe.py plan          # what it would do; changes nothing
+sudo python3 /opt/solar-monitor/setup/wipe.py run --yes     # do it
+```
+
+The usual order when replacing a box: **back up**, then on the new box **restore from the stick**, then erase the old one.
+
 ## Battery health
 
 The **Battery health** page (`http://<pi>/battery`) looks at the whole battery bank as the inverters hear it from the BMS

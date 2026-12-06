@@ -44,6 +44,7 @@ import solar_setup as ss  # noqa: E402
 import solarcheck  # noqa: E402
 import tts  # noqa: E402
 import weather  # noqa: E402
+import wipe  # noqa: E402
 import wx  # noqa: E402
 from webui import FieldError, is_error, notice  # noqa: E402
 
@@ -600,7 +601,7 @@ def status_page(handler):
                     + (f", {len(dsp['cameras'])} camera(s)" if dsp["cameras"] else ", no cameras") + ".")
     adv = ss.load_json(path("state", "advisor.json"), {})
     adv_note = (f"last run {adv.get('generated')}: " + (adv.get("message") or (adv.get("recommendation") or [""])[0])) if adv else "not run yet (runs weekly)"
-    body = f"""<h1>Solar monitor</h1>{modules.banners(STACK)}{banner}
+    body = f"""<h1>Solar monitor</h1>{modules.banners(STACK)}{wipe.banner(STACK, site["_configured"])}{banner}
 <div class="card"><b>Home Assistant</b>: <a href="http://{host}:8123">http://{host}:8123</a><br>
 <small>First visit: create your own account. The inverter data appears by itself (the MQTT integration is pre-configured).</small>
 <br><small>{phones_line()}</small>
@@ -895,7 +896,8 @@ the screen's forecast and the solar forecast, which also sends the site location
 <div class="savebar" id="savebar"><button>Save site settings</button><span class="state" aria-live="polite">No unsaved changes</span>
 <a href="/setup">Undo changes</a></div></form>
 <p><small>Saving restarts Home Assistant (about a minute) when the location, time zone or sizes changed.</small></p>
-{own}{SETUP_JS}{scroll_to(target)}"""
+{own}
+<p><small>To hand this box on or start again from scratch: <a href="/wipe">Erase this box</a>.</small></p>{SETUP_JS}{scroll_to(target)}"""
     if error_field:
         body = mark_field(body, error_field, error)
     body, sections = setup_sections(body)
@@ -1321,13 +1323,32 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, page("Panels and inverters", solarcheck.render(solarcheck.status(STACK))))
         elif self.path == "/setup":
             self.send(200, setup_page(load_site()))
+        elif url.path == "/wipe":
+            self.send(200, page("Erase this box", wipe.page_body(STACK)))
         elif self.path == "/api/status":
             self.send(200, json.dumps({"site": load_site(), "inverters": ss.load_json(path("state", "inverters.json"), {})}),
                       "application/json")
         else:
             self.send(404, page("Not found", "<p>Not found. <a href='/'>Start page</a></p>"))
 
+    def same_origin(self):
+        """A page on another site can't post to this box's forms: an Origin header, when there is one, names this host."""
+        origin = self.headers.get("Origin")
+        return not origin or urllib.parse.urlsplit(origin).netloc == (self.headers.get("Host") or "")
+
     def do_POST(self):
+        if self.path == "/wipe":
+            # erases the box: needs the typed name and the tick, and a post from this page, not from another site
+            if not self.same_origin():
+                return self.send(403, page("Erase this box", wipe.page_body(STACK, "That request came from another site.")))
+            f = self.form()
+            problem = wipe.check_confirmation(STACK, f)
+            if problem:
+                return self.send(400, page("Erase this box", wipe.page_body(STACK, problem)))
+            code, msg = wipe.start(STACK)
+            return self.send(code, page("Erase this box", wipe.page_body(STACK, msg) if code >= 400 else
+                                        f"<h1>Erase this box</h1><div class='card warn'>{html.escape(msg)}</div>"
+                                        "<p>Reload <a href='/wipe'>this page</a> in a few minutes.</p>"))
         if self.module_route("POST", self.path):
             return
         if self.path == "/config/preview":
