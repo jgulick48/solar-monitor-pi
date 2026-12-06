@@ -363,7 +363,7 @@ local-only webhook whose id is a per-box secret.
 Plug a USB stick into the Pi (FAT32, exFAT, ext4 or NTFS, as most sticks come; 16 GB or more) and choose it on the
 **Backups** page (`http://<pi>/backup`). The box never formats it. Every night at about 01:30 it backs up the settings
 and passwords (`state/`), Home Assistant (config, accounts, dashboards, and its database as a consistent copy), the camera
-config and, unless turned off, the whole inverter history (a VictoriaMetrics snapshot). The backups are
+config, the Zigbee and Z-Wave networks (if the box has them) and, unless turned off, the whole inverter history (a VictoriaMetrics snapshot). The backups are
 [restic](https://restic.net) snapshots in a `solar-monitor-backup` folder (deduplicated, so each night only adds what
 changed); 7 daily, 4 weekly and 6 monthly are kept. The stick is mounted only while a backup runs, so it can be pulled
 out at any other time.
@@ -371,10 +371,18 @@ out at any other time.
 **The key to the backups is on the stick, next to them**, so a box whose SSD died can be restored from the stick alone.
 That means whoever has the stick can read the box's passwords and camera links: keep it in the Pi.
 
-To restore (for example onto a new SSD): flash the image, start the box, open the Backups page, choose the stick and
-**Restore from the stick**. It stops everything, puts back the newest backup, rebuilds the generated config and starts
-again (a few minutes). Home Assistant alerts (and the start page shows it) when there has been no good backup for two
-days.
+To restore (for example onto a new SSD, or a new Pi taking over from an old one): flash the image, start the box and
+plug in the old box's stick. On a box that is not set up yet, the start page and the setup page both say **Restore from
+its backup stick**. That opens `http://<pi>/restore`, which lists the sticks it finds and what is on each (the date of
+the newest backup, how many backups, with or without history). Pick one, tick the box and press **Restore**. The page
+shows how it is going. If the box is already set up, `/restore` sends you to the Backups page instead, so a working box
+can't be overwritten from the first-setup shortcut by mistake. There you choose the stick and press **Restore from the
+stick**; that works on any box.
+
+Either way it stops everything, puts back the newest backup (settings and passwords, Home Assistant, the camera config,
+the Zigbee and Z-Wave networks, and the inverter history if the backup has it), rebuilds the generated config and starts
+again (a few minutes). The stick you restored from stays the box's backup stick. Home Assistant alerts (and the start
+page shows it) when there has been no good backup for two days.
 
 restic runs in a container (`backup` service in `stack/compose.yaml`, profile `backup`), so boxes updated from older
 versions download it on the first backup.

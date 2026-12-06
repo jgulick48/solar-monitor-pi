@@ -13,14 +13,16 @@ On the stick, in solar-monitor-backup/:
   README.txt
 
 What is backed up: state/ (site settings, passwords, inverters, display and camera settings),
-Home Assistant's config (its database as a consistent copy), go2rtc's config and, if "history" is
-on, a VictoriaMetrics snapshot (all the inverter history).
+Home Assistant's config (its database as a consistent copy), go2rtc's config, the Zigbee and Z-Wave
+networks (zigbee2mqtt/, zwave/, when the box has them) and, if "history" is on, a VictoriaMetrics snapshot (all the inverter history).
 
 restic runs in the `backup` compose service (profile "backup"), which mounts the stack directory,
 the VictoriaMetrics volume and the stick.
 
   backup.py run [--stack DIR]        back up now (solar-backup.timer runs this nightly)
-  backup.py restore [--stack DIR]    restore the newest backup on the stick (stops and restarts the stack)
+  backup.py restore [--stack DIR] [--uuid UUID]
+                                     restore the newest backup on the stick (stops and restarts the stack); with
+                                     --uuid, from that stick instead of the chosen one (a new box's first-setup page)
   backup.py sticks                   list USB sticks that can be used
   backup.py status                   what is on the configured stick
 """
@@ -50,7 +52,8 @@ VM_PARTS = ("small", "big", "indexdb")    # VictoriaMetrics' storage directories
 README = """This USB stick holds backups of a solar monitor (github.com/jgulick48/solar-monitor-pi).
 
 To move them to a new box: flash the solar monitor image onto the new SSD, start it, plug this stick
-in, open the box's setup page and choose "Restore" under Backups.
+in, and on the first-setup screen choose "Restore from its backup stick". (Or finish the setup, open the
+Backups page, choose this stick and press Restore.)
 
 The backups include the box's passwords and camera links, and the key file next to them opens them,
 so treat this stick like the box itself.
@@ -292,24 +295,41 @@ def stick_status(stack, uuid):
                  "history": any("/data/vm/" in p for p in s.get("paths", []))} for s in snaps]
 
 
-def restore(stack):
-    """Replace this box's settings, Home Assistant config and history with the newest backup."""
+def find_backups(stack):
+    """Every USB stick that could be restored from, one after another (Stick mounts at one fixed place):
+    [{**stick, "backups": [...stick_status] or None, "error": ""}]. "backups" is [] for a stick with no backup
+    on it. One stick that can't be mounted or read is reported with its error and doesn't hide the others."""
+    out = []
+    for k in list_sticks():
+        try:
+            out.append({**k, "backups": stick_status(stack, k["uuid"]), "error": ""})
+        except (RuntimeError, OSError, ValueError, KeyError) as e:
+            out.append({**k, "backups": None, "error": str(e)})
+    return out
+
+
+def restore(stack, uuid=None):
+    """Replace this box's settings, Home Assistant config, radio networks and history with the newest backup.
+    uuid: restore from that stick instead of the chosen one (a new box that has none yet); it is the chosen
+    stick afterwards, like the chosen one is."""
     cfg = settings(stack)
-    if not cfg["uuid"]:
+    use = uuid or cfg["uuid"]
+    if not use:
         raise SystemExit("no backup stick chosen")
     record(stack, result="restoring", message="restoring from the stick", started=int(time.time()))
     target = os.path.join(stack, "state", "restore")
     try:
-        with Stick(cfg["uuid"]) as root:
+        with Stick(use) as root:
             if not os.path.exists(os.path.join(root, "key")):
                 raise RuntimeError("no backups on this stick")
             shutil.rmtree(target, ignore_errors=True)
             subprocess.run(ss.compose_cmd(stack) + ["stop"], capture_output=True)
             restic(stack, "restore", "latest", "--host", "solar-monitor", "--target", "/data/stack/state/restore")
         src = os.path.join(target, "data", "stack")
-        keep = {k: cfg[k] for k in ("uuid", "history")}   # the stick in use now, not the one in the backup
-        # settings and Home Assistant: replace
-        for sub in ("homeassistant", "go2rtc"):
+        # the stick in use now, not the one in the backup; with no stick chosen yet, the backup's own history setting
+        keep = {"uuid": use, **({"history": cfg["history"]} if cfg["uuid"] else {})}
+        # settings, Home Assistant and the radios' networks (only the ones the backup has): replace
+        for sub in ("homeassistant", "go2rtc", "zigbee2mqtt", "zwave"):
             if os.path.isdir(os.path.join(src, sub)):
                 shutil.rmtree(os.path.join(stack, sub), ignore_errors=True)
                 shutil.copytree(os.path.join(src, sub), os.path.join(stack, sub), symlinks=True)
@@ -364,11 +384,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("action", choices=["run", "restore", "sticks", "status"])
     ap.add_argument("--stack", default="/opt/solar-monitor/stack")
+    ap.add_argument("--uuid", help="restore: the stick to restore from (default: the chosen one)")
     a = ap.parse_args()
     if a.action == "run":
         return run(a.stack)
     if a.action == "restore":
-        return restore(a.stack)
+        return restore(a.stack, a.uuid)
     if a.action == "sticks":
         print(json.dumps(list_sticks(), indent=2))
         return 0
