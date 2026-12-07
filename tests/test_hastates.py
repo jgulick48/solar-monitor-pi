@@ -232,5 +232,28 @@ class Broker(unittest.TestCase):
         self.assertIn("code 5", str(cm.exception))
 
 
+class Keep(Base):
+    def test_the_file_every_two_seconds_victoriametrics_every_ten(self):
+        """keep() writes the state file at each short wait, and sends to VictoriaMetrics once the long one is up."""
+        clock = [T0]
+        waits, flushed, pushed = [], [], []
+
+        class Stop:
+            def wait(self, secs):
+                waits.append(secs)
+                clock[0] += secs
+                return len(waits) > 12
+
+        from unittest import mock
+        with mock.patch.object(hastates.time, "time", lambda: clock[0]), \
+                mock.patch.object(hastates, "flush", lambda stack: flushed.append(clock[0] - T0)), \
+                mock.patch.object(hastates, "repeat_due", lambda: None), \
+                mock.patch.object(hastates, "vm_push", lambda: pushed.append(clock[0] - T0)):
+            hastates.keep(self.stack, Stop())
+        self.assertEqual(set(waits), {2})
+        self.assertEqual(flushed, [2.0 * i for i in range(1, 13)])
+        self.assertEqual(pushed, [10.0, 20.0])
+
+
 if __name__ == "__main__":
     unittest.main()

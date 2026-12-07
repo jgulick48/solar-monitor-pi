@@ -292,5 +292,61 @@ class ModuleTest(Base):
         self.assertIn('water_rule_active{rule="long_run"} 0', lines)
 
 
+class LivePump(Base):
+    """The pages' pump state follows the plug's latest reading (state/ha-states.json), ahead of the minute's step."""
+
+    def plug(self, watts, at):
+        with open(os.path.join(self.stack, "state", "ha-states.json"), "w") as f:
+            json.dump({PUMP: {"state": str(watts), "unit": "W", "at": at, "attributes": {}}}, f)
+
+    def setUp(self):
+        super().setUp()
+        water._live_since.clear()
+
+    def test_a_start_shows_before_the_step_has_it(self):
+        self.run_for(3)                                         # the pump off, as the step knows it
+        v = water.summary(self.stack, S, self.t)
+        self.assertFalse(v["pump"]["on"])
+        self.assertEqual(water.live_pump(self.stack, S, v["pump"], self.t), v["pump"])     # no plug reading: unchanged
+        self.plug(712.4, self.t + 4)
+        p = water.live_pump(self.stack, S, v["pump"], self.t + 6)
+        self.assertEqual((p["on"], p["for_s"], p["w"], p["known"]), (True, 2, 712.4, True))
+        self.plug(698.0, self.t + 20)                           # its power moves: the start stays where it was seen
+        self.assertEqual(water.live_pump(self.stack, S, v["pump"], self.t + 24)["for_s"], 20)
+
+    def test_the_steps_run_keeps_its_length(self):
+        self.schedule([(60, 600)])
+        self.run_for(5)
+        v = water.summary(self.stack, S, self.t)
+        self.assertTrue(v["pump"]["on"])
+        self.plug(705.0, self.t)
+        p = water.live_pump(self.stack, S, v["pump"], self.t)
+        self.assertEqual((p["on"], p["for_s"], p["w"]), (True, v["pump"]["for_s"], 705.0))
+
+    def test_a_stop_shows_at_once(self):
+        self.schedule([(60, 600)])
+        self.run_for(5)
+        v = water.summary(self.stack, S, self.t)
+        self.plug(1.2, self.t + 3)
+        p = water.live_pump(self.stack, S, v["pump"], self.t + 5)
+        self.assertEqual((p["on"], p["for_s"], p["w"], p["known"]), (False, 0, None, True))
+        self.plug("unavailable", self.t + 8)                    # the plug gone: the step's own state
+        self.assertEqual(water.live_pump(self.stack, S, v["pump"], self.t + 9), v["pump"])
+
+    def test_the_screen_and_the_card_use_it(self):
+        with mock.patch.object(hastates, "apply", return_value=False):
+            mod.form_save(self.stack, {"wa_pump_power": PUMP, "wa_alerts": "on", "wa_max_run": "20", "wa_amps": "10", "wa_gpm": "8",
+                                       "wa_tank_gal": "", "wa_tank_warn": "30", "wa_tank_critical": "15"})
+        s = mod.settings(self.stack)
+        self.run_for(3, s=s)
+        self.plug(650.0, self.t + 5)
+        with mock.patch.object(time, "time", return_value=self.t + 15):
+            tiles = {t["k"]: t for t in mod.display_panel(self.stack, {})["tiles"]}
+            card = mod.card(self.stack)
+        self.assertEqual((tiles["Pump"]["v"], tiles["Pump"]["s"]), ("Running", "for 10 s, 650 W"))
+        self.assertIn("pump running for 10 s", card)
+        self.assertEqual(water.load(self.stack)["runs"], [])    # counting stays with the step
+
+
 if __name__ == "__main__":
     unittest.main()

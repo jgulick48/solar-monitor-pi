@@ -443,6 +443,31 @@ def summary(stack, s, now=None):
             "fills": (st["tank"] or {}).get("fills", []), "night": st["night"]}
 
 
+_live_since = {}     # {entity: when this process first saw the plug's power up, before the minute's step had the run}
+
+
+def live_pump(stack, s, pump, now=None):
+    """The pump as the pages show it: step()'s state (once a minute, from readings LAG_S old) brought up to date
+    with the plug's latest reading, so a start or a stop shows within seconds. Runs are still counted by step()."""
+    eid = (s.get("roles") or {}).get("pump_power")
+    if not pump or not eid:
+        return pump
+    now = now or time.time()
+    cur = hastates.get(stack, eid) or {}
+    rd = reading("pump_power", cur)
+    if not rd["ok"]:
+        _live_since.pop(eid, None)
+        return pump
+    if rd["value"] < ON_W:
+        _live_since.pop(eid, None)
+        return {**pump, "on": False, "for_s": 0, "w": None, "known": True}
+    if pump.get("on"):                      # step() has the run: its start and length, the plug's power now
+        _live_since.pop(eid, None)
+        return {**pump, "w": round(rd["value"], 1), "known": True}
+    since = _live_since.setdefault(eid, min(now, cur.get("at") or now))
+    return {**pump, "on": True, "for_s": round(max(0.0, now - since), 0), "w": round(rd["value"], 1), "known": True}
+
+
 def vm_lines(stack, s, now=None):
     v = summary(stack, s, now)
     if not v["last"]:

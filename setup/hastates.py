@@ -314,12 +314,17 @@ def listen(stack, stop):
         stop.wait(15)
 
 
-def keep(stack, stop, every=10):
-    """Every 10 seconds: the state file and VictoriaMetrics, with the once-a-minute repeat."""
+def keep(stack, stop, every=10, file_every=2):
+    """Every 2 seconds the state file, if anything arrived (the pages read it: a pump or a burner starting shows
+    without a wait); every 10 seconds VictoriaMetrics, with the once-a-minute repeat."""
     failing = False
-    while not stop.wait(every):
+    last = time.time()
+    while not stop.wait(file_every):
         try:
             flush(stack)
+            if time.time() - last < every:
+                continue
+            last = time.time()
             repeat_due()
             vm_push()
             if failing:
