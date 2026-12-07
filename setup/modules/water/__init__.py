@@ -170,6 +170,7 @@ def card(stack):
         return "<div class='card'><b>Water</b>: pick the pump plug, tank or meter in <a href='/setup#water'>setup</a>.</div>"
     us = _us(stack)
     v = engine.summary(stack, s)
+    v["pump"] = engine.live_pump(stack, s, v["pump"])
     bits = [b for b in (_pump_text(v),
                         f"used today {_vol(v['use_today'], us)}" if v["use_today"] is not None else "",
                         f"{v['days_left']} days of water left" if v["days_left"] is not None else "") if b]
@@ -252,6 +253,7 @@ def display_panel(stack, site):
     v = engine.summary(stack, s)
     if v["age"] is None or v["age"] > 300:
         return {"title": "Water", "level": "warn", "note": "No water readings for 5 minutes", "tiles": []}
+    v["pump"] = engine.live_pump(stack, s, v["pump"])     # a start or a stop shows now, not at the next minute
     crit = {"long_run", "tank_critical"}
     level = "bad" if crit & set(v["active"]) else "warn" if v["active"] else ""
     tiles = []
