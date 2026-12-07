@@ -363,6 +363,9 @@ def form_save(stack, form):
 # --------------------------------------------------------------------------
 # Card, page, Home Assistant
 # --------------------------------------------------------------------------
+_OUTDOOR_SRC = {"station": " (weather station)", "forecast": " (forecast)"}
+
+
 def _headline(stack, s, v, us):
     last = v["last"]
     missing = [engine.ROLE[r][1] for r in engine.REQUIRED if not s["roles"].get(r)]
@@ -456,7 +459,7 @@ def page(stack, form):
     since = f"Watching since {when(v['since'])}. " if v["since"] else ""
     body = f"""<h1>Boiler</h1>
 <p>{_headline(stack, s, v, us)}{(' &middot; floor difference ' + _dt(last['floor_diff'], us)) if last.get('floor_diff') is not None else ''}
-{(' &middot; outdoor ' + _t(last['outdoor'], us, 0)) if last.get('outdoor') is not None else ''}
+{(' &middot; outdoor ' + _t(last['outdoor'], us, 0) + _OUTDOOR_SRC.get(last.get('outdoor_src'), '')) if last.get('outdoor') is not None else ''}{(f" &middot; sun {last['sun_wm2']:.0f} W/m&sup2;") if last.get('sun_wm2') is not None else ''}
 &middot; call for heat: {'yes' if last.get('calling') else 'no' if last.get('calling') is False else 'unknown'}
 {(' &middot; heat to the floor about ' + _btu(last['output']) + ', ' + format(v['today'].get('heat_kbtu', 0), ',.0f') + 'k BTU today') if last.get('output') is not None else ''}
 &middot; burner {v['burner_last_hour']:g} min in the last hour
@@ -556,6 +559,9 @@ def _efficiency_html(stack, s, us):
     def fig(w):
         loss = (f"{w['heat_loss_btuh_f']:,} BTU/h per °F" if w["heat_loss_btuh_f"] is not None else
                 f"&ndash; <small>({w['loss_days']} of 3 days)</small>")
+        if w.get("sun_gain_btuh_wm2") is not None:
+            loss += (f" <small>(sun taken out: it gives about {w['sun_gain_btuh_wm2'] * 100:,.0f} BTU/h per 100 W/m&sup2;; "
+                     f"{w['heat_loss_plain']:,} without)</small>")
         eff = (f"{w['efficiency_pct']:g}%" if w["efficiency_pct"] is not None else
                "&ndash; <small>(needs the propane module)</small>" if not a["propane_on"] else
                f"&ndash; <small>({w['burned_days']} of 3 days)</small>")
@@ -582,16 +588,19 @@ def _efficiency_html(stack, s, us):
                f"10 minutes{' <b>(short cycling: the boiler may be oversized for mild days, or its settings too tight)</b>' if cy['short_pct'] >= 50 else ''}.</p>"
                if cy else "")
     rows = "".join(f"<tr><td>{d['date']}</td><td>{dd(d['outdoor_c'])} / {dd(d['indoor_c'])}</td><td>{'&ndash;' if d['hdd'] is None else d['hdd']}</td>"
+                   f"<td>{'&ndash;' if d.get('sun_wm2') is None else format(d['sun_wm2'], '.0f')}</td>"
                    f"<td>{d['heat_kbtu']:,.0f}k</td><td>{d['heat_min']:.0f}</td>"
                    f"<td>{'&ndash;' if not d['propane'] else format(d['propane']['heating'], 'g')}</td></tr>"
-                   for d in reversed(a["days"][-14:])) or "<tr><td colspan=6>No finished day yet.</td></tr>"
+                   for d in reversed(a["days"][-14:])) or "<tr><td colspan=7>No finished day yet.</td></tr>"
     return f"""<h2>Efficiency and heat output</h2>
 <table><tr><th></th><th>Heat to the floor</th><th>Heat loss of the house</th><th>Boiler heating efficiency</th><th>Propane for heating</th><th>Gal per degree day</th></tr>
 <tr><td>Last 7 days</td>{fig(a['week'])}</tr><tr><td>Last 28 days</td>{fig(a['month'])}</tr></table>
 {sizing}{cycling}
-<table><tr><th>Day</th><th>Outdoor / indoor ({'°F' if us else '°C'})</th><th>Degree days (65 °F)</th><th>Heat (BTU)</th><th>Heating (min)</th><th>Propane for heating (gal)</th></tr>{rows}</table>
-<p><small>Heat loss: the heat delivered over the indoor-outdoor difference, on days at least 5 °F apart; sun and people
-add heat the boiler didn't, so it reads a little low on sunny days. Efficiency: the heat delivered over the propane
+<table><tr><th>Day</th><th>Outdoor / indoor ({'°F' if us else '°C'})</th><th>Degree days (65 °F)</th><th>Sun (W/m&sup2;, day's mean)</th><th>Heat (BTU)</th><th>Heating (min)</th><th>Propane for heating (gal)</th></tr>{rows}</table>
+<p><small>Outdoor temperature and sunlight are the weather station's when the site has one (else the forecast's
+temperature, and no sunlight). Heat loss: the heat delivered over the indoor-outdoor difference, on days at least 5 °F
+apart; sun and people add heat the boiler didn't, so it reads a little low on sunny days. With a solar meter and
+{engine.SUN_FIT_DAYS} such days of differing sunlight, the sun's share is worked out and taken out of it. Efficiency: the heat delivered over the propane
 burned for heating (the day's tank drop split by burner time: heating, hot water, the rest; {engine.PROPANE_BTU_PER_GAL:,}
 BTU per gallon); it includes the pipe losses between the boiler and the manifold. Expect &plusmn;10 to 15% from the
 uncalibrated flow meters and probes; good for following trends.</small></p>"""
@@ -655,8 +664,9 @@ def every_minute(stack):
     if s.get("resets"):
         cur = hastates.get(stack, engine.SEASON)
         season = None if not cur or cur.get("state") not in ("on", "off") else cur["state"] == "on"
-    ctx = {"propane": _propane(stack), "season": season}
-    msgs = engine.step(stack, s, engine.readings(stack, s), now, engine.outdoor_c(stack, now), alert, ctx)
+    out, src = engine.outdoor(stack, now)               # the weather station's when there is one, else the forecast's
+    ctx = {"propane": _propane(stack), "season": season, "outdoor_src": src, "sun_wm2": engine.sun_wm2(stack, now)}
+    msgs = engine.step(stack, s, engine.readings(stack, s), now, out, alert, ctx)
     try:
         engine.vm_push(stack)
     except OSError:
