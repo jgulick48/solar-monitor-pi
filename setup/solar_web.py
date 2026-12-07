@@ -452,9 +452,12 @@ header.nav nav,header.nav .apps{display:flex;gap:4px}header.nav .apps{margin-lef
 header.nav a{text-decoration:none;color:var(--fg);padding:6px 10px;border-radius:6px;font-size:15px}
 header.nav a:hover{background:color-mix(in srgb,var(--accent) 12%,var(--bg))}
 header.nav a.on{background:var(--accent);color:#fff}header.nav a.app{color:var(--accent)}
-[id]{scroll-margin-top:72px}
+[id]{scroll-margin-top:calc(var(--nav-h,49px) + 23px)}
+/* with a mouse there is nothing to swipe: the page bar wraps onto more lines instead (--nav-h follows its height) */
+@media (hover:hover) and (pointer:fine){header.nav{flex-wrap:wrap;overflow-x:visible;gap:4px}
+header.nav nav,header.nav .apps{display:contents}header.nav .apps a:first-child{margin-left:auto}}
 @media (max-width:600px){header.nav{margin:-12px -12px 10px;padding:8px 12px}}
-.toast{position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:20;width:min(860px,calc(100% - 32px));box-sizing:border-box;
+.toast{position:fixed;top:calc(var(--nav-h,49px) + 11px);left:50%;transform:translateX(-50%);z-index:20;width:min(860px,calc(100% - 32px));box-sizing:border-box;
 padding:12px 44px 12px 16px;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.25);color:#fff;font-weight:600}
 .toast.ok{background:#0a6}.toast.err{background:#c33}
 .toast .x{position:absolute;right:8px;top:6px;background:none;border:0;color:#fff;font-size:22px;padding:2px 8px}
@@ -476,7 +479,7 @@ background:color-mix(in srgb,var(--fg) 3%,var(--bg))} section.own h2{margin:12px
 :root{--own:#2a6fd6} @media (prefers-color-scheme:dark){:root{--own:#6aa5ff}}
 body:has(.setup-layout){max-width:1180px}
 .setup-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:28px;align-items:start}
-.sidenav{position:sticky;top:64px;max-height:calc(100vh - 150px);overflow-y:auto;font-size:14.5px;padding:4px 6px 4px 0}
+.sidenav{position:sticky;top:calc(var(--nav-h,49px) + 15px);max-height:calc(100vh - var(--nav-h,49px) - 101px);overflow-y:auto;font-size:14.5px;padding:4px 6px 4px 0}
 .sidenav .grp{margin:14px 0 4px;padding-left:10px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .sidenav .grp:first-child{margin-top:0}
 .sidenav a{display:block;padding:5px 10px;margin:1px 0;border-left:3px solid transparent;border-radius:0 6px 6px 0;color:var(--fg);text-decoration:none;line-height:1.3}
@@ -494,13 +497,15 @@ body:has(.setup-layout){max-width:1180px}
 vertical-align:middle;color:var(--own);border:1px solid var(--own)}
 .setup-main section.own fieldset{background:var(--bg)}
 @media (max-width:1000px){.setup-layout{display:block}
-.sidenav{top:49px;z-index:12;display:flex;gap:6px;max-height:none;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;
+.sidenav{top:var(--nav-h,49px);z-index:12;display:flex;gap:6px;max-height:none;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;
 margin:0 -16px 8px;padding:8px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
 .sidenav .grp{display:none}
 .sidenav a{flex:none;border:1px solid var(--line);border-radius:16px;padding:4px 12px;margin:0}
 .sidenav a.sep{border-color:color-mix(in srgb,var(--own) 55%,var(--line))}
 .sidenav a.on{border-color:var(--accent)} .sidenav a.sep.on{border-color:var(--own)}
-.setup-layout [id]{scroll-margin-top:118px}}
+.setup-layout [id]{scroll-margin-top:calc(var(--nav-h,49px) + 69px)}}
+@media (hover:hover) and (pointer:fine) and (max-width:1000px){.sidenav{scrollbar-width:thin}
+.setup-layout [id]{scroll-margin-top:calc(var(--nav-h,49px) + 81px)}}
 @media (max-width:600px){.sidenav{margin:0 -12px 8px;padding:8px 12px}}"""
 
 
@@ -519,7 +524,9 @@ def nav(title):
     links = "".join(f"<a href='{href}'{' class=on aria-current=page' if t == title else ''}>{name}</a>" for href, name, t in entries)
     apps = "".join(f"<a class='app' data-port='{port}' href='#' target='_blank' rel='noopener'>{name} &#8599;</a>" for port, name in APPS)
     return (f"<header class='nav'><nav aria-label='Pages'>{links}</nav><span class='apps'>{apps}</span></header>"
-            "<script>document.querySelectorAll('a[data-port]').forEach(a=>{a.href=location.protocol+'//'+location.hostname+':'+a.dataset.port+'/'})</script>")
+            "<script>document.querySelectorAll('a[data-port]').forEach(a=>{a.href=location.protocol+'//'+location.hostname+':'+a.dataset.port+'/'});"
+            "(()=>{const h=document.querySelector('header.nav'),set=()=>document.documentElement.style.setProperty('--nav-h',h.offsetHeight+'px');"
+            "set(); if(window.ResizeObserver) new ResizeObserver(set).observe(h); else addEventListener('resize',set);})()</script>")
 
 
 def page(title, body):
@@ -745,6 +752,9 @@ const spy=()=>{let cur=0; const line=innerHeight*0.3; secs.forEach((s,i)=>{if(s&
     if(i===cur) a.setAttribute('aria-current','true'); else a.removeAttribute('aria-current');});
   const on=links[cur]; if(on&&on.parentElement.scrollWidth>on.parentElement.clientWidth) on.scrollIntoView({block:'nearest',inline:'nearest'});};
 if(links.length){addEventListener('scroll',spy,{passive:true}); addEventListener('resize',spy); spy();}
+// the row of section chips (narrow window): the mouse wheel moves it sideways
+const sn=document.querySelector('.sidenav'); if(sn) sn.addEventListener('wheel',e=>{
+  if(sn.scrollWidth>sn.clientWidth&&!e.ctrlKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){sn.scrollLeft+=e.deltaY; e.preventDefault();}},{passive:false});
 const flag=e=>{if(e.target.closest('[data-nosave]')) return; const fs=e.target.closest('#site-form>fieldset');
   const a=fs&&fs.id&&document.querySelector('.sidenav a[href="#'+fs.id+'"]'); if(a){a.classList.add('dirty'); a.title='Unsaved changes';}};
 f.addEventListener('input',flag); f.addEventListener('change',flag);
