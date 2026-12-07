@@ -460,6 +460,11 @@ def restore(stack, uuid=None):
         sec = ss.load_json(os.path.join(stack, "state", "secrets.json"), {})
         if sec.get("mqtt_bridge") and sec.get("mqtt_homeassistant"):
             ss.write_mosquitto_passwd(stack, sec)
+        # the Ecowitt service's config holds the broker password too and isn't in the backup: made again here
+        import modules
+        from modules import ecowitt
+        if modules.load(stack, "ecowitt")["enabled"] and ecowitt.gateway(stack):
+            ecowitt.write_config(stack)
         ha_db = os.path.join(st_src, STAGING, HA_DB)
         if os.path.exists(ha_db):
             for ext in ("", "-wal", "-shm"):
