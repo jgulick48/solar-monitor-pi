@@ -4,10 +4,11 @@
   * All the time, in its own threads: the Home Assistant states the modules read (hastates.py), kept in
     state/ha-states.json and recorded in VictoriaMetrics (ha_state, ha_attribute).
 
-  * Every minute, if a local weather station is configured (state/weather.json
+  * In its own thread, if a local weather station is configured (state/weather.json
     {"source": "station", "station": {...}}), its solar radiation and outdoor
     temperature: site_solar_radiation_wm2, site_outdoor_temp_c, and its wind: site_wind_speed_ms, site_wind_gust_ms.
-    (Stations that push instead are handled by solar_web.py.)
+    An Ecowitt gateway is read every 10 seconds (the wind on the wall display follows it), other stations every
+    minute. (Stations that push instead are handled by solar_web.py.)
   * Every hour, Open-Meteo's irradiance on the plane of each solar array
     (global_tilted_irradiance for the array's tilt and direction, hourly means)
     and the air temperature, wind and level-ground sunlight, for the last two days:
@@ -30,6 +31,7 @@ import argparse
 import json
 import os
 import sys
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -77,6 +79,35 @@ def station_sample(stack):
         lines.append(f'site_outdoor_temp_c{{source="station"}} {r["temp_c"]:.2f} {ts}')
     lines += wind_lines(r, "station", ts)
     vm_import(lines)
+
+
+STATION_EVERY = {"ecowitt": 10}     # seconds between reads: a gateway on the LAN answers at once and has new wind
+STATION_DEFAULT_EVERY = 60          # about every 10 s. The others (a Tempest is listened for, up to a minute)
+
+
+def station_every(stack):
+    """Seconds between reads of the station that is set up (the default with none)."""
+    cfg = ss.load_json(os.path.join(stack, "state", "weather.json"), {})
+    kind = (cfg.get("station") or {}).get("type") if cfg.get("source") == "station" else None
+    return STATION_EVERY.get(kind, STATION_DEFAULT_EVERY)
+
+
+def station_loop(stack, stop=None, wait=time.sleep):
+    """Read the station for as long as the collector runs. A failure is logged once, and once more when the
+    station answers again: at a read every 10 seconds the log would fill otherwise."""
+    failed = None
+    while not (stop and stop()):
+        started = time.time()
+        try:
+            station_sample(stack)
+            if failed:
+                log("station answers again")
+            failed = None
+        except Exception as e:  # noqa: BLE001 - keep collecting
+            if str(e) != failed:
+                log("station read failed:", e)
+            failed = str(e)
+        wait(max(1.0, station_every(stack) - (time.time() - started)))
 
 
 def wind_lines(r, source, ts):
@@ -211,11 +242,13 @@ def main():
     site_changed(args.stack, seen)
     if not args.once:
         hastates.start(args.stack)                  # Home Assistant states for the modules, recorded in VictoriaMetrics
+        threading.Thread(target=station_loop, args=(args.stack,), daemon=True).start()
     while True:
-        try:
-            station_sample(args.stack)
-        except Exception as e:  # noqa: BLE001 - keep collecting
-            log("station read failed:", e)
+        if args.once:
+            try:
+                station_sample(args.stack)
+            except Exception as e:  # noqa: BLE001 - keep collecting
+                log("station read failed:", e)
         if site_changed(args.stack, seen):
             last_om = 0.0                           # the location or arrays changed: fetch the forecasts now
             hooks.pop(("weather", 1800), None)      # and the screen's weather forecast (modules/weather)
