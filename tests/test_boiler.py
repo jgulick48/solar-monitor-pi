@@ -446,6 +446,24 @@ class ModuleTest(Base):
         self.assertEqual(f["boiler_fault"], "")
         self.assertIn("Fault rules", page)
 
+    def test_burner_time_not_shown_while_the_plug_is_being_learned(self):
+        """With no plug levels yet the state comes from the temperatures: "heating" beside "0 min" would mislead."""
+        with mock.patch.object(hastates, "apply", return_value=False):
+            mod.form_save(self.stack, self.form())
+        s = mod.settings(self.stack)
+        now = {**IDLE, "boiler_power": 140.0, "boiler_supply": 32.0, "floor_supply": 33.0, "floor_return": 24.0}
+        del now["thermostat"]                                # no thermostat or heat call wired, as on a new install
+        self.run_for(5, s=s, **now)
+        with mock.patch.object(time, "time", return_value=self.t):
+            card = mod.card(self.stack)
+            tiles = {t["k"]: t for t in mod.display_panel(self.stack, {})["tiles"]}
+        self.assertIn("<b>heating</b>", card)
+        self.assertIn("burner time not known yet (learning the boiler plug: 5 of 1,440 readings)", card)
+        self.assertNotIn("min today", card)
+        self.assertEqual((tiles["Boiler"]["v"], tiles["Boiler"]["s"]), ("Heating", "from the temperatures"))
+        self.assertEqual((tiles["Burner"]["v"], tiles["Burner"]["s"]), ("--", "not known yet (learning the boiler plug: 5 of 1,440 readings)"))
+        self.assertNotIn("Burner, last hour", tiles)
+
     def test_display_panel(self):
         self.assertIn("Pick the boiler's sensors", mod.display_panel(self.stack, {})["note"])
         with mock.patch.object(hastates, "apply", return_value=False):
