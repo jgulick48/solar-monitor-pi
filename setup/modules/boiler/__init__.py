@@ -378,9 +378,21 @@ def _headline(stack, s, v, us):
         parts.append(f"floor {_t(t['floor_supply'], us, 0)} / {_t(t['floor_return'], us, 0)}")
     if "boiler_supply" in t:
         parts.append(f"boiler {_t(t['boiler_supply'], us, 0)}")
-    if v["today"]:
+    if last.get("burner") is None:
+        parts.append(_burner_unknown(s, v))
+    elif v["today"]:
         parts.append(f"burner {v['today'].get('burner_min', 0):.0f} min today")
     return ", ".join(parts)
+
+
+def _burner_unknown(s, v):
+    """Why there is no burner time to show: the state then comes from the temperatures alone, and "0 min" beside
+    "heating" would read as a fault."""
+    if not s["roles"].get("boiler_power"):
+        return "burner time not known (no boiler plug chosen)"
+    if v["levels"] or v["learned_levels"]:
+        return "burner time not known (no reading from the boiler plug)"
+    return f"burner time not known yet (learning the boiler plug: {v['power_samples']:,} of {engine.LEARN_SAMPLES:,} readings)"
 
 
 def card(stack):
@@ -609,11 +621,13 @@ def display_panel(stack, site):
     temps, today = last.get("temps") or {}, v["today"] or {}
     state = last.get("state", "")
     level = "bad" if v["fault"] or "freeze" in v["active"] else "warn" if state in ("offline", "unclear") or v["active"] else ""
+    known = last.get("burner") is not None          # else the state is from the temperatures: no burner time to show
     tiles = [{"k": "Boiler", "v": state.capitalize(), "tone": "bad" if v["fault"] else "warn" if state == "heating"
               else "load" if state == "hot water" else "fg",
-              "s": f"{today.get('runs', 0)} runs, {today.get('burner_min', 0):.0f} min today"},
+              "s": f"{today.get('runs', 0)} runs, {today.get('burner_min', 0):.0f} min today" if known else "from the temperatures"},
              {"k": "Burner, last hour", "v": f"{v['burner_last_hour'] / 60 * 100:.0f}%", "bar": v["burner_last_hour"] / 60 * 100,
-              "s": f"today: heat {today.get('heat_min', 0):.0f}, hot water {today.get('dhw_min', 0):.0f} min"},
+              "s": f"today: heat {today.get('heat_min', 0):.0f}, hot water {today.get('dhw_min', 0):.0f} min"} if known else
+             {"k": "Burner", "v": "--", "s": _burner_unknown(s, v).replace("burner time ", "", 1)},
              {"k": "Floor supply / return", "v": f"{t(temps.get('floor_supply'))} / {t(temps.get('floor_return'))}",
               "s": f"difference {d(last.get('floor_diff'))}" if last.get("floor_diff") is not None else ""}]
     if last.get("output") is not None:
