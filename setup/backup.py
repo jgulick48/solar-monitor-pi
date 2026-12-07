@@ -28,6 +28,7 @@ the VictoriaMetrics volume and the stick.
 """
 import argparse
 import datetime as dt
+import fcntl
 import json
 import os
 import re
@@ -134,29 +135,84 @@ def list_sticks():
         return []
 
 
+class InUse(RuntimeError):
+    """Another backup, restore or look at the stick has it mounted right now."""
+
+
+def _lock():
+    """The lock that goes with the mount point, held (flock) for as long as a job has the stick mounted. None when
+    another job holds it. The caller closes it to let go; it also goes when the process dies, however it dies."""
+    f = open(MOUNT.rstrip("/") + ".lock", "w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
+def _unmount():
+    """Flush and unmount whatever is at MOUNT. True when nothing is mounted there afterwards."""
+    if os.path.ismount(MOUNT):
+        subprocess.run(["sync"])
+        subprocess.run(["umount", MOUNT], capture_output=True)
+    return not os.path.ismount(MOUNT)
+
+
 class Stick:
-    """Mounts the stick with this UUID at MOUNT for the duration of a `with` block."""
+    """Mounts the stick with this UUID at MOUNT for the duration of a `with` block, and always unmounts it after.
+
+    One job at a time (the lock): a second one gets InUse instead of sharing the mount, which the first would then
+    take away from under it, or which might be a different stick. Something still mounted there when the lock is
+    free is left over from a job that was killed before it could unmount: it is unmounted first, so "the stick is
+    only in use during a backup" stays true."""
 
     def __init__(self, uuid):
         self.uuid = uuid
-        self.mounted_here = False
+        self.lock = None
 
     def __enter__(self):
         os.makedirs(MOUNT, exist_ok=True)
-        if not os.path.ismount(MOUNT):
+        self.lock = _lock()
+        if not self.lock:
+            raise InUse("the backup stick is in use by another backup or restore; try again when it has finished")
+        try:
+            if not _unmount():
+                raise RuntimeError("the backup stick was left mounted by an earlier job and can't be unmounted")
             dev = f"/dev/disk/by-uuid/{self.uuid}"
             if not os.path.exists(dev):
                 raise RuntimeError("the backup stick isn't plugged in")
             r = subprocess.run(["mount", "-o", "noatime", dev, MOUNT], capture_output=True, text=True)
             if r.returncode:
                 raise RuntimeError(f"could not mount the backup stick: {r.stderr.strip()}")
-            self.mounted_here = True
+        except BaseException:
+            self.lock.close()
+            self.lock = None
+            raise
         return os.path.join(MOUNT, DIR)
 
     def __exit__(self, *exc):
-        if self.mounted_here:
-            subprocess.run(["sync"])
-            subprocess.run(["umount", MOUNT], capture_output=True)
+        try:
+            if not _unmount():
+                log("could not unmount the backup stick; the next backup or restore will try again")
+        finally:
+            self.lock.close()
+            self.lock = None
+
+
+def in_use():
+    """Is a job using the stick right now? (So: is it unsafe to pull out.) A mount left behind by a killed job is
+    not use: it is unmounted here, and only counts if that fails."""
+    try:
+        lock = _lock()
+    except OSError:                         # no lock file to be had (not root): go by the mount alone
+        return os.path.ismount(MOUNT)
+    if not lock:
+        return True
+    try:
+        return not _unmount()
+    finally:
+        lock.close()
 
 
 def disk_free(path):

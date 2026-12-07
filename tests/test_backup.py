@@ -194,6 +194,114 @@ class Restore(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.stack, "go2rtc")))
 
 
+class StickMount(unittest.TestCase):
+    """The real Stick against a fake mount table: one job at a time, always unmounted after, and a mount left by a
+    killed job is cleared instead of being reused for ever."""
+
+    def setUp(self):
+        self.mount = os.path.join(tempfile.mkdtemp(), "solar-backup")
+        self.mounted = None                # the device at the mount point
+        self.cmds = []
+        self.umount_works = True
+        real_exists = os.path.exists
+        self.patches = [mock.patch.object(backup, "MOUNT", self.mount),
+                        mock.patch.object(backup.os.path, "ismount", lambda p: p == self.mount and self.mounted is not None),
+                        mock.patch.object(backup.os.path, "exists",
+                                          lambda p: True if str(p).startswith("/dev/disk/by-uuid/") else real_exists(p)),
+                        mock.patch.object(backup.subprocess, "run", self.fake_run)]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+
+    def fake_run(self, cmd, **kw):
+        self.cmds.append(cmd[0])
+        if cmd[0] == "mount":
+            self.mounted = cmd[-2]
+        elif cmd[0] == "umount" and self.umount_works:
+            self.mounted = None
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    def test_mounted_only_inside_the_block(self):
+        self.assertFalse(backup.in_use())
+        with backup.Stick("AAAA") as root:
+            self.assertEqual(self.mounted, "/dev/disk/by-uuid/AAAA")
+            self.assertEqual(root, os.path.join(self.mount, backup.DIR))
+            self.assertTrue(backup.in_use())                    # and asking doesn't unmount it under the job
+            self.assertEqual(self.mounted, "/dev/disk/by-uuid/AAAA")
+        self.assertIsNone(self.mounted)
+        self.assertEqual(self.cmds[-2:], ["sync", "umount"])
+        self.assertFalse(backup.in_use())
+
+    def test_unmounted_when_the_job_fails(self):
+        with self.assertRaises(ValueError):
+            with backup.Stick("AAAA"):
+                raise ValueError("restic fell over")
+        self.assertIsNone(self.mounted)
+        with backup.Stick("AAAA"):                              # and the lock was let go
+            pass
+
+    def test_a_second_job_is_refused_not_given_the_first_ones_mount(self):
+        with backup.Stick("AAAA"):
+            with self.assertRaises(backup.InUse):
+                with backup.Stick("BBBB"):
+                    self.fail("shared the mount")
+            self.assertEqual(self.mounted, "/dev/disk/by-uuid/AAAA")     # the first job still has its stick
+        self.assertIsNone(self.mounted)
+        self.assertTrue(issubclass(backup.InUse, RuntimeError))          # so run, restore and the finder report it
+
+    def test_a_mount_left_by_a_killed_job_is_cleared(self):
+        self.mounted = "/dev/disk/by-uuid/OLD"                  # mounted, and nobody holds the lock
+        with backup.Stick("AAAA"):
+            self.assertEqual(self.mounted, "/dev/disk/by-uuid/AAAA")     # not the leftover stick
+        self.assertIsNone(self.mounted)                         # and unmounted after, though this job didn't mount "OLD"
+        self.mounted = "/dev/disk/by-uuid/OLD"
+        self.assertFalse(backup.in_use())                       # the Backups page clears a leftover too
+        self.assertIsNone(self.mounted)
+
+    def test_a_leftover_that_will_not_unmount_is_reported(self):
+        self.mounted, self.umount_works = "/dev/disk/by-uuid/OLD", False
+        self.assertTrue(backup.in_use())
+        with self.assertRaises(RuntimeError) as e:
+            with backup.Stick("AAAA"):
+                self.fail("mounted over it")
+        self.assertIn("can't be unmounted", str(e.exception))
+        self.assertNotIn("mount", self.cmds)
+        self.umount_works = True
+        with backup.Stick("AAAA"):                              # the failed try let the lock go
+            pass
+
+    def test_a_stick_that_is_not_plugged_in(self):
+        self.patches[2].stop()
+        self.patches[2] = mock.patch.object(backup.os.path, "exists", lambda p: False)
+        self.patches[2].start()
+        with self.assertRaises(RuntimeError) as e:
+            with backup.Stick("AAAA"):
+                pass
+        self.assertIn("isn't plugged in", str(e.exception))
+        self.assertFalse(backup.in_use())
+
+
+class StickUseOnThePage(unittest.TestCase):
+    """The Backups page says whether the chosen stick can be pulled out."""
+
+    def body(self, uuid, using):
+        stack = tempfile.mkdtemp()
+        os.makedirs(os.path.join(stack, "state"))
+        backup.save_settings(stack, {"uuid": uuid, "history": True})
+        with mock.patch.object(backup, "in_use", lambda: using), mock.patch.object(backup, "list_sticks", lambda: []):
+            return backup_module.page(stack).body
+
+    def test_in_use_or_safe_to_remove(self):
+        self.assertIn("don't pull it out", self.body("62A1-77F0", True))
+        self.assertIn("it can be pulled out", self.body("62A1-77F0", False))
+        none = self.body("", True)                               # no stick chosen: nothing to say about it
+        self.assertNotIn("in use right now", none)
+        self.assertNotIn("is not in use", none)
+
+
 class Versions(unittest.TestCase):
     """A backup says which version made it; a box can restore one from its own version or an older one, not a newer."""
 

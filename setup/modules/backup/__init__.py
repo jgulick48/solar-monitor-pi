@@ -87,6 +87,9 @@ def page(stack, msg="", code=200):
                 " No backups</label>")
     found = "" if sticks else "<p><small>No USB stick found. Plug one in (FAT32, exFAT, ext4 or NTFS; 16 GB or more) and reload this page.</small></p>"
     status = html.escape(st.get("message", "no backup yet"))
+    stick_use = ("" if not cfg["uuid"] else
+                 "<b>The stick is in use right now: don't pull it out.</b> Reload this page to see when it's done."
+                 if engine.in_use() else "<small>The stick is not in use: it can be pulled out.</small>")
     restore = ""
     if cfg["uuid"]:
         restore = """<h2>Restore</h2><form method="post" action="/backup/restore">
@@ -96,7 +99,7 @@ It stops everything for a few minutes. A backup made by a newer version than thi
 <label><input type="checkbox" name="confirm" value="1" style="width:auto"> Yes, replace everything on this box with the backup</label>
 <p><button>Restore from the stick</button></p></form>"""
     body = f"""<h1>Backups</h1>{('<div class="card">' + html.escape(msg) + '</div>') if msg else ''}
-<div class="card"><b>Status</b>: {status_line(stack)}<br><small>Last result: {status}</small>
+<div class="card"><b>Status</b>: {status_line(stack)}<br><small>Last result: {status}</small><br>{stick_use}
 <form method="post" action="/backup/run" style="margin-top:8px"><button{'' if cfg['uuid'] else ' disabled'}>Back up now</button></form></div>
 <form method="post" action="/backup/settings"><fieldset><legend>USB stick</legend>{''.join(opts)}{found}
 <label><input type="checkbox" name="history" value="1" style="width:auto"{' checked' if cfg['history'] else ''}> Include the inverter history (VictoriaMetrics)</label>
