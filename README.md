@@ -365,8 +365,9 @@ Plug a USB stick into the Pi (FAT32, exFAT, ext4 or NTFS, as most sticks come; 1
 and passwords (`state/`), Home Assistant (config, accounts, dashboards, and its database as a consistent copy), the camera
 config, the Zigbee and Z-Wave networks (if the box has them) and, unless turned off, the whole inverter history (a VictoriaMetrics snapshot). The backups are
 [restic](https://restic.net) snapshots in a `solar-monitor-backup` folder (deduplicated, so each night only adds what
-changed); 7 daily, 4 weekly and 6 monthly are kept. The stick is mounted only while a backup runs, so it can be pulled
-out at any other time.
+changed); 7 daily, 4 weekly and 6 monthly are kept. The stick is mounted only while a backup or restore runs, so it can be pulled
+out at any other time; no eject is needed. The Backups page says whether it is in use right now. If a backup is
+cut short and leaves the stick mounted, the next backup or restore, or a look at the Backups page, unmounts it.
 
 **The key to the backups is on the stick, next to them**, so a box whose SSD died can be restored from the stick alone.
 That means whoever has the stick can read the box's passwords and camera links: keep it in the Pi.
