@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "setup"))
 import freeze  # noqa: E402
@@ -131,13 +132,20 @@ class Freeze(unittest.TestCase):
                 mod._parse(self.stack, bad)
 
     def test_fields_and_panel(self):
-        self.assertEqual(mod.display_panel(self.stack, SITE)["note"], "Pick the temperatures to watch in setup")
+        self.assertIsNone(mod.display_panel(self.stack, SITE))             # nothing to watch: not on the screen
         modules.save(self.stack, "freeze", {"sensors": ["sensor.slab"]})
         f = mod.ha_fields(self.stack, SITE)
         self.assertEqual((f["freeze_alert"], f["freeze_lowest_c"], f["freeze_cold"]), ("none", None, False))
         self.assertTrue(all(k.startswith("freeze_") for k in f))
-        p = mod.display_panel(self.stack, SITE)
-        self.assertEqual((p["level"], p["tiles"][0]["v"], p["tiles"][0]["s"]), ("", "--", "no reading"))
+        self.assertIsNone(mod.display_panel(self.stack, SITE))             # no alert: not on the screen
+        quiet = freeze.summary(self.stack, mod.effective(self.stack), SITE)
+        cold = {**quiet, "active": ["cold"], "text": {"cold": "Slab 1 °C: close to freezing."},
+                "readings": [{"name": "Slab", "c": 1.0, "ok": True}]}
+        with mock.patch.object(freeze, "summary", return_value=cold):
+            p = mod.display_panel(self.stack, SITE)
+        self.assertEqual((p["level"], p["note"], p["tiles"][0]["tone"]), ("bad", "Slab 1 °C: close to freezing.", "bad"))
+        with mock.patch.object(freeze, "summary", return_value={**cold, "active": ["risk"], "text": {"risk": "Hard freeze tonight."}}):
+            self.assertEqual(mod.display_panel(self.stack, SITE)["level"], "warn")
         self.assertIn("Freeze protection", mod.card(self.stack))
 
 
