@@ -3,6 +3,7 @@ Zigbee2MQTT configuration, the Z-Wave keys and external settings, the setup form
 Run: python3 -m unittest discover -s tests -v"""
 import json
 import os
+import re
 import socket
 import sys
 import tempfile
@@ -132,13 +133,18 @@ class ZWave(Base):
         self.assertEqual(zwave.keys(self.stack), k)                       # made once
         st = json.load(open(os.path.join(self.stack, "zwave", "box-settings.json")))
         self.assertEqual(st["securityKeys"], k["keys"])
-        self.assertEqual((st["rf"]["region"], st["serverPort"], st["serverHost"]), (1, 3000, "127.0.0.1"))
+        self.assertEqual((st["rf"]["region"], st["serverPort"], st["serverHost"]), (1, 3010, "127.0.0.1"))
         self.assertTrue(st["serverEnabled"])
         env = zwave.env(self.stack)
         self.assertEqual(env[0], "ZWAVE_PORT=tcp://192.168.1.51:6638")
         self.assertTrue(env[1].startswith("ZWAVE_SESSION_SECRET=") and len(env[1]) > 40)
         self.assertEqual(zwave.MODULE.compose_profiles(self.stack), ["zwave"])
-        self.assertIn("ws://127.0.0.1:3000", zwave.form_section(self.stack))
+        self.assertIn("ws://127.0.0.1:3010", zwave.form_section(self.stack))
+        # the container is on the host network: its server can't have a port the stack already publishes on the box
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "stack", "compose.yaml")) as f:
+            published = {int(m) for m in re.findall(r'^\s+- "(?:[\d.]+:)?(\d+):\d+(?:/\w+)?"', f.read(), re.M)}
+        self.assertIn(3000, published)                                    # Grafana: the check does read the ports
+        self.assertNotIn(zwave.SERVER_PORT, published | {80, 8091})
         # region change: rewritten and restarted
         zwave.form_save(self.stack, {**form, "zw_region": "9"})
         self.assertEqual(json.load(open(os.path.join(self.stack, "zwave", "box-settings.json")))["rf"]["region"], 9)

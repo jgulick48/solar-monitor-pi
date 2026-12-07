@@ -212,7 +212,7 @@ services:
 
   # Z-Wave: Z-Wave JS UI for a network (PoE/Ethernet) controller. The controller's address comes from .env and
   # the security keys, region and Home Assistant server from zwave/box-settings.json (the zwave module writes both).
-  # Host network: Home Assistant connects to its server on ws://127.0.0.1:3000; its web page is on port 8091.
+  # Host network: Home Assistant connects to its server on ws://127.0.0.1:3010; its web page is on port 8091.
   # Off unless the zwave module is on.
   zwave-js-ui:
     image: zwavejs/zwave-js-ui:11.25.2
