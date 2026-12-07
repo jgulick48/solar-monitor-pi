@@ -175,13 +175,38 @@ def readings(stack, s):
     return {r: reading(r, hastates.get(stack, roles[r]), unit) for r in ROLE if roles.get(r)}
 
 
-def outdoor_c(stack, now=None):
-    """The outdoor temperature from the forecast the box already fetches (Open-Meteo), if fresh."""
+STATION_FRESH_S = 600           # the weather station's readings count while this recent
+
+
+def station(stack, now=None):
+    """The site's own weather station's latest readings (wx.py's state/wx-station.json), {} when there is none or
+    it has gone quiet."""
+    st = ss.load_json(os.path.join(stack, "state", "wx-station.json"), {})
+    return st if st and (now or time.time()) - st.get("at", 0) <= STATION_FRESH_S else {}
+
+
+def outdoor(stack, now=None):
+    """(°C, "station" | "forecast"): the outdoor temperature at the site. The weather station's when it has one
+    (measured here, not modelled for the area), else the forecast the box already fetches (Open-Meteo), if fresh;
+    (None, None) with neither."""
+    t = station(stack, now).get("temp_c")
+    if t is not None:
+        return round(float(t), 1), "station"
     fc = ss.load_json(os.path.join(stack, "state", "wx-forecast.json"), {})
     t = (fc.get("current") or {}).get("temperature_2m")
     if t is None or (now or time.time()) - fc.get("fetched", 0) > 3 * 3600:
-        return None
-    return round(to_c(t, "°F" if fc.get("units_us") else "°C"), 1)
+        return None, None
+    return round(to_c(t, "°F" if fc.get("units_us") else "°C"), 1), "forecast"
+
+
+def outdoor_c(stack, now=None):
+    return outdoor(stack, now)[0]
+
+
+def sun_wm2(stack, now=None):
+    """The sunlight on the weather station's solar meter now (W/m², level ground), or None without one."""
+    v = station(stack, now).get("solar_wm2")
+    return None if v is None else float(v)
 
 
 # --------------------------------------------------------------------------
@@ -373,7 +398,8 @@ def step(stack, s, r, now=None, outdoor=None, alert=None, ctx=None):
                                 {"burner_min": 0.0, "heat_min": 0.0, "dhw_min": 0.0, "runs": 0, "faults": 0})
     day.setdefault("heat_kbtu", 0.0)
     indoor = r["thermostat"].get("indoor") if r.get("thermostat", {}).get("ok") else None
-    for key, v in (("out", outdoor), ("in", indoor)):
+    sun = (ctx or {}).get("sun_wm2")
+    for key, v in (("out", outdoor), ("in", indoor), ("sun", sun)):
         if v is not None:
             day[key + "_sum"] = round(day.get(key + "_sum", 0.0) + v, 2)
             day[key + "_n"] = day.get(key + "_n", 0) + 1
@@ -467,7 +493,8 @@ def step(stack, s, r, now=None, outdoor=None, alert=None, ctx=None):
 
     st["days"] = dict(sorted(st["days"].items())[-KEEP_DAYS:])
     st["last"] = {**reset, "t": now, "state": state, "burner": burner, "calling": calling, "pumps": pumps, "dhw": dhw,
-                  "power": power, "outdoor": outdoor, "temps": {k: round(v, 2) for k, v in t.items()},
+                  "power": power, "outdoor": outdoor, "outdoor_src": (ctx or {}).get("outdoor_src"), "sun_wm2": sun,
+                  "temps": {k: round(v, 2) for k, v in t.items()},
                   "floor_diff": None if floor_diff is None else round(floor_diff, 2), "missing": missing,
                   "output": output, "flowing": flowing, "indoor": indoor,
                   "offline": offline}
@@ -627,7 +654,7 @@ def _mean(d, key):
 def day_figures(date, d, propane_used=None):
     """One finished day: means (°C), degree days, heat delivered, and the propane burned for heating (the day's
     propane use split by burner time: heating, hot water, the rest)."""
-    out, ind = _mean(d, "out"), _mean(d, "in")
+    out, ind, sun = _mean(d, "out"), _mean(d, "in"), _mean(d, "sun")
     out_f = None if out is None else out * 9 / 5 + 32
     burner = d.get("burner_min") or 0
     split = None
@@ -637,8 +664,33 @@ def day_figures(date, d, propane_used=None):
                  "other": round(propane_used * max(0.0, 1 - heat_share - dhw_share), 2)}
     return {"date": date, "outdoor_c": None if out is None else round(out, 1), "indoor_c": None if ind is None else round(ind, 1),
             "hdd": None if out_f is None else round(max(0.0, HDD_BASE_F - out_f), 1), "heat_kbtu": d.get("heat_kbtu", 0.0),
+            "sun_wm2": None if sun is None else round(sun, 1),
             "burner_min": burner, "heat_min": d.get("heat_min", 0), "dhw_min": d.get("dhw_min", 0), "runs": d.get("runs", 0),
             "propane_used": propane_used, "propane": split}
+
+
+SUN_FIT_DAYS = 7                # days with heat, both temperatures and the solar meter before the sun's share is fitted
+SUN_FIT_SPREAD = 20.0           # ... and their mean sunlight must differ by this much (W/m²) between the dullest and the brightest
+
+
+def sun_fit(rows):
+    """The heat loss with the sun's help taken out. rows: (heat BTU, degree-hours °F, mean sunlight W/m²) per day.
+    Least squares on heat = UA x degree-hours - gain x 24 x sunlight, through the origin. Returns (UA in BTU/h per
+    °F, gain in BTU/h per W/m²), or None while the days are too few or too alike, or the fit makes no sense (a
+    negative gain, a heat loss under the plain figure's: then the plain figure stands)."""
+    if len(rows) < SUN_FIT_DAYS or max(r[2] for r in rows) - min(r[2] for r in rows) < SUN_FIT_SPREAD:
+        return None
+    x1, x2, y = [r[1] for r in rows], [-24 * r[2] for r in rows], [r[0] for r in rows]
+    a11, a12, a22 = sum(v * v for v in x1), sum(u * v for u, v in zip(x1, x2)), sum(v * v for v in x2)
+    b1, b2 = sum(u * v for u, v in zip(x1, y)), sum(u * v for u, v in zip(x2, y))
+    det = a11 * a22 - a12 * a12
+    if det <= 1e-6 * a11 * a22:                     # the sun followed the cold too closely to tell them apart
+        return None
+    ua, gain = (b1 * a22 - b2 * a12) / det, (b2 * a11 - b1 * a12) / det
+    plain = sum(y) / sum(x1)
+    if gain <= 0 or not plain <= ua <= 3 * plain:
+        return None
+    return round(ua), round(gain, 1)
 
 
 def efficiency(days, s, span=7, price=None):
@@ -652,11 +704,16 @@ def efficiency(days, s, span=7, price=None):
               if d["heat_kbtu"] and d.get("propane") and d["propane"]["heating"] > 0]
     per_hdd = [(d["propane"]["heating"], d["hdd"]) for d in days if d.get("propane") and d["hdd"]]
     ua = round(sum(a for a, _ in loss) / sum(b for _, b in loss)) if len(loss) >= 3 else None
+    lit = [(d["heat_kbtu"] * 1000, 24 * (d["indoor_c"] - d["outdoor_c"]) * 9 / 5, d["sun_wm2"]) for d in days
+           if d["heat_kbtu"] and d["indoor_c"] is not None and d["outdoor_c"] is not None and d.get("sun_wm2") is not None
+           and (d["indoor_c"] - d["outdoor_c"]) * 9 / 5 >= MIN_DT_F]
+    fit = sun_fit(lit) if ua is not None else None
     eff = round(100 * sum(a for a, _ in burned) / sum(b for _, b in burned), 1) if len(burned) >= 3 else None
     gal_hdd = round(sum(a for a, _ in per_hdd) / sum(b for _, b in per_hdd), 3) if len(per_hdd) >= 3 and sum(b for _, b in per_hdd) else None
     heat_gal = sum(d["propane"]["heating"] for d in days if d.get("propane"))
     n_prop = sum(1 for d in days if d.get("propane"))
-    return {"days": len(days), "heat_loss_btuh_f": ua, "efficiency_pct": eff, "gal_per_hdd": gal_hdd,
+    return {"days": len(days), "heat_loss_btuh_f": fit[0] if fit else ua, "efficiency_pct": eff, "gal_per_hdd": gal_hdd,
+            "heat_loss_plain": ua, "sun_gain_btuh_wm2": fit[1] if fit else None, "sun_days": len(lit),
             "heat_mbtu": round(sum(d["heat_kbtu"] for d in days) / 1000, 2),
             "heating_gal": round(heat_gal, 1) if n_prop else None,
             "heating_cost_per_day": round(heat_gal / n_prop * price, 2) if n_prop and price is not None else None,
@@ -733,6 +790,8 @@ def day_lines(date, d):
              f"boiler_day_heat_kbtu {float(f['heat_kbtu']):g}"]
     if f["outdoor_c"] is not None:
         lines += [f"boiler_day_outdoor_c {f['outdoor_c']:g}", f"boiler_day_hdd {f['hdd']:g}"]
+    if f["sun_wm2"] is not None:
+        lines.append(f"boiler_day_sun_wm2 {f['sun_wm2']:g}")
     return lines
 
 

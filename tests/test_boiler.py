@@ -238,6 +238,49 @@ class Efficiency(Base):
         self.assertEqual(f["propane"], {"heating": 7.2, "hot_water": 0.9, "other": 0.9})
         self.assertIsNone(boiler.day_figures("2026-11-20", fake_day(), None)["propane"])
 
+    def test_outdoor_and_sun_from_the_weather_station(self):
+        """The station's temperature wins over the forecast's while it is fresh, and its solar meter is the sunlight."""
+        now = T0 + 3600
+        state = os.path.join(self.stack, "state")
+        with open(os.path.join(state, "wx-forecast.json"), "w") as f:
+            json.dump({"fetched": now - 600, "units_us": True, "current": {"temperature_2m": 14.0}}, f)
+        self.assertEqual(boiler.outdoor(self.stack, now), (-10.0, "forecast"))
+        self.assertIsNone(boiler.sun_wm2(self.stack, now))
+        with open(os.path.join(state, "wx-station.json"), "w") as f:
+            json.dump({"at": now - 30, "source": "ecowitt", "temp_c": -4.61, "solar_wm2": 312.5}, f)
+        self.assertEqual(boiler.outdoor(self.stack, now), (-4.6, "station"))
+        self.assertEqual((boiler.outdoor_c(self.stack, now), boiler.sun_wm2(self.stack, now)), (-4.6, 312.5))
+        self.assertEqual(boiler.outdoor(self.stack, now + 3600), (-10.0, "forecast"))      # the station went quiet
+        self.assertIsNone(boiler.sun_wm2(self.stack, now + 3600))
+        # the step keeps both for the day, and where the temperature came from
+        for _ in range(2):
+            self.t += 60
+            boiler.step(self.stack, S, r(**IDLE), self.t, -4.6, self.alert, {"outdoor_src": "station", "sun_wm2": 300.0})
+        st = self.st()
+        day = list(st["days"].values())[-1]
+        self.assertEqual((day["sun_sum"], day["sun_n"], st["last"]["outdoor_src"], st["last"]["sun_wm2"]), (600.0, 2, "station", 300.0))
+        f = boiler.day_figures("2026-11-20", {**fake_day(), "sun_sum": 240.0, "sun_n": 2})
+        self.assertEqual(f["sun_wm2"], 120.0)
+        self.assertIn("boiler_day_sun_wm2 120", boiler.day_lines("2026-11-20", {**fake_day(), "sun_sum": 240.0, "sun_n": 2}))
+        self.assertIsNone(boiler.day_figures("2026-11-20", fake_day())["sun_wm2"])
+
+    def test_heat_loss_with_the_suns_share_taken_out(self):
+        """Days made from a house losing 600 BTU/h per °F and gaining 40 BTU/h per W/m² of sunlight."""
+        def day(i, outdoor, sun):
+            heat = (600 * 24 * (20.0 - outdoor) * 9 / 5 - 40 * 24 * sun) / 1000
+            return boiler.day_figures(f"2026-11-{10 + i}", {**fake_day(heat_kbtu=heat, outdoor=outdoor), "sun_sum": sun, "sun_n": 1}, 9.0)
+        days = [day(i, o, sun) for i, (o, sun) in enumerate(((-5, 20), (-8, 150), (-2, 60), (-10, 180), (0, 30), (-6, 120), (-3, 90)))]
+        w = boiler.efficiency(days, S)
+        self.assertEqual((w["heat_loss_btuh_f"], w["sun_gain_btuh_wm2"], w["sun_days"]), (600, 40.0, 7))
+        self.assertLess(w["heat_loss_plain"], 600)                  # the plain figure reads low: the sun did part of the work
+        self.assertIsNone(boiler.efficiency(days[:6], S)["sun_gain_btuh_wm2"])       # under 7 days: the plain figure
+        self.assertEqual(boiler.efficiency(days[:6], S)["heat_loss_btuh_f"], boiler.efficiency(days[:6], S)["heat_loss_plain"])
+        dull = [day(i, o, 50) for i, o in enumerate((-5, -8, -2, -10, 0, -6, -3))]   # the same sunlight every day: no fit
+        self.assertIsNone(boiler.efficiency(dull, S)["sun_gain_btuh_wm2"])
+        odd = [boiler.day_figures(d["date"], {**fake_day(heat_kbtu=600 + 3 * d["sun_wm2"], outdoor=d["outdoor_c"]),
+                                              "sun_sum": d["sun_wm2"], "sun_n": 1}) for d in days]
+        self.assertIsNone(boiler.efficiency(odd, S)["sun_gain_btuh_wm2"])            # more heat on sunny days: not believed
+
     def test_efficiency_heat_loss_and_sizing(self):
         days = [boiler.day_figures(f"2026-11-{10 + i}", fake_day(), 9.0) for i in range(7)]
         self.assertIsNone(boiler.efficiency(days[:2], S)["heat_loss_btuh_f"])        # under 3 days
@@ -570,6 +613,19 @@ class ModuleTest(Base):
         self.assertEqual((f["boiler_heat_loss"], f["boiler_efficiency"]), (556, 91.1))
         self.assertIn("<th>Heating</th><th>Hot water</th><th>Other</th>", ppage)
         self.assertIn("<td>7.2</td><td>0.9</td><td>0.9</td>", ppage)
+
+    def test_efficiency_page_shows_the_sun(self):
+        with mock.patch.object(hastates, "apply", return_value=False):
+            mod.form_save(self.stack, self.form(bo_floor_gpm="4"))
+        st = boiler.load(self.stack)
+        for i, (o, sun) in enumerate(((-5, 20), (-8, 150), (-2, 60), (-10, 180), (0, 30), (-6, 120), (-3, 90))):
+            heat = (600 * 24 * (20.0 - o) * 9 / 5 - 40 * 24 * sun) / 1000
+            st["days"][f"2026-11-{10 + i}"] = {**fake_day(heat_kbtu=heat, outdoor=o), "sun_sum": sun, "sun_n": 1}
+        boiler.save(self.stack, st)
+        page = mod._efficiency_html(self.stack, mod.settings(self.stack), True)
+        self.assertIn("600 BTU/h per °F <small>(sun taken out: it gives about 4,000 BTU/h per 100 W/m&sup2;;", page)
+        self.assertIn("<th>Sun (W/m&sup2;, day's mean)</th>", page)
+        self.assertIn("<td>180</td>", page)
 
     def test_efficiency_needs_the_flow(self):
         with mock.patch.object(hastates, "apply", return_value=False):
