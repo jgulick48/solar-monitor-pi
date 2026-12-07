@@ -1,6 +1,6 @@
 """Z-Wave: Z-Wave JS UI on the box for a network (PoE/Ethernet) controller, such as the SONOFF Z-Wave 800 Dongle Max.
 Devices are paired on Z-Wave JS UI's page (port 8091); Home Assistant's Z-Wave integration connects to its server on
-ws://127.0.0.1:3000 (added once in Home Assistant).
+ws://127.0.0.1:3010 (added once in Home Assistant).
 
 The box owns what must not be lost or drift: the controller's address (ZWAVE_PORT in .env), and the network's
 security keys, the radio region and the server settings (zwave/box-settings.json, Z-Wave JS UI's "external settings").
@@ -20,7 +20,7 @@ REGIONS = ((1, "USA"), (9, "USA, with Long Range"), (0, "Europe"), (11, "Europe,
            (5, "India"), (6, "Israel"), (7, "Russia"), (8, "China"), (32, "Japan"), (33, "Korea"))
 DEFAULTS = {"host": "", "port": "", "region": 1}
 UI_PORT = 8091
-SERVER_PORT = 3000
+SERVER_PORT = 3010          # not 3000: Grafana has that port on the box, and this container is on the host network
 KEY_NAMES = ("S0_Legacy", "S2_Unauthenticated", "S2_Authenticated", "S2_AccessControl")
 LR_KEY_NAMES = ("S2_Authenticated", "S2_AccessControl")
 
