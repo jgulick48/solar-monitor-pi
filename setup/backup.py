@@ -399,6 +399,11 @@ def restore(stack, uuid=None):
                 shutil.copytree(s, d, symlinks=True)
             else:
                 shutil.copy2(s, d)
+        # the broker's accounts are made from the passwords: the bridge and Home Assistant now log in with the
+        # backup's, so the password file this box had (made from its own) would refuse them both
+        sec = ss.load_json(os.path.join(stack, "state", "secrets.json"), {})
+        if sec.get("mqtt_bridge") and sec.get("mqtt_homeassistant"):
+            ss.write_mosquitto_passwd(stack, sec)
         ha_db = os.path.join(st_src, STAGING, HA_DB)
         if os.path.exists(ha_db):
             for ext in ("", "-wal", "-shm"):
