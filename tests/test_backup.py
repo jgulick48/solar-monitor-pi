@@ -150,6 +150,8 @@ class Restore(unittest.TestCase):
             write(os.path.join(src, "state", "modules", "backup.json"),
                   json.dumps({"version": 1, "enabled": True, "settings": {"uuid": "OLD-BOX-STICK", "history": False}}))
             write(os.path.join(src, "state", "site.json"), "{}")
+            if getattr(self, "secrets", None):
+                write(os.path.join(src, "state", "secrets.json"), json.dumps(self.secrets))
         return ""
 
     def test_without_uuid_uses_the_chosen_stick_and_keeps_its_settings(self):
@@ -183,6 +185,27 @@ class Restore(unittest.TestCase):
         for d in ("zigbee2mqtt", "zwave", "homeassistant", "go2rtc"):
             self.assertTrue(os.path.exists(os.path.join(self.stack, d, "from-backup")), d)
         self.assertFalse(os.path.exists(os.path.join(self.stack, "zigbee2mqtt", "old-file")))   # replaced, not merged
+
+    def test_the_broker_accepts_the_restored_passwords(self):
+        """The box had its own passwords and a broker password file made from them; the backup brings other
+        passwords, and the broker's file has to follow or the bridge and Home Assistant are refused."""
+        mine = {"mqtt_bridge": "mine-b", "mqtt_homeassistant": "mine-h", "grafana_admin": "g"}
+        write(os.path.join(self.stack, "state", "secrets.json"), json.dumps(mine))
+        backup.ss.write_mosquitto_passwd(self.stack, mine)
+        passwd = os.path.join(self.stack, "mosquitto", "passwd")
+        before = open(passwd).read()
+        self.secrets = {"mqtt_bridge": "theirs-b", "mqtt_homeassistant": "theirs-h", "grafana_admin": "g2", "mqtt_share": "theirs-s"}
+        with mock.patch.object(backup.ss, "write_mosquitto_passwd", wraps=backup.ss.write_mosquitto_passwd) as w:
+            self.assertEqual(backup.restore(self.stack, "NEWSTICK"), 0)
+        w.assert_called_once_with(self.stack, self.secrets)
+        after = open(passwd).read()
+        self.assertNotEqual(after, before)
+        self.assertEqual([line.split(":")[0] for line in after.split()], ["bridge", "homeassistant", "share"])
+
+    def test_a_backup_without_passwords_leaves_the_broker_file(self):
+        write(os.path.join(self.stack, "mosquitto", "passwd"), "bridge:x\n")
+        backup.restore(self.stack, "NEWSTICK")
+        self.assertEqual(open(os.path.join(self.stack, "mosquitto", "passwd")).read(), "bridge:x\n")
 
     def test_radio_networks_not_in_the_backup_are_left_alone(self):
         self.backup_has = {"homeassistant"}
