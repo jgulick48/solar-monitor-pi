@@ -701,6 +701,11 @@ Set on the setup page:
 - **A station that pushes its data**: point the station's custom server at the box. Ecowitt (WS View,
   *Customized*, protocol Ecowitt): server = the box's IP, path `/weather/ecowitt`, port 80. Ambient
   Weather: path `/weather/ambient?`.
+- **Every Ecowitt sensor in Home Assistant** (the ecowitt module, off by default): the container
+  `jgulick48/ecowitt-statsd` reads the gateway over HTTP every 10 seconds and publishes each reading to the box's
+  broker with MQTT discovery, so they appear by themselves under the device "Weather station". The gateway is the
+  address entered on the setup page, or else the Ecowitt station chosen above. Its config is `ecowitt/config.json`
+  (mode 600, written by the box; its statsd and Prometheus output are off).
 
 Tested against the ranch's year of data: the advisor's monthly figures match a hand analysis, and on
 90 days Open-Meteo found ~20-30% more possible solar than the local meter in Oct-Nov (same conclusion).

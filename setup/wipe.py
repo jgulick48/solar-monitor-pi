@@ -61,6 +61,7 @@ ERASE = (
     ("go2rtc/go2rtc.yaml", "the camera streams' config (the camera links and passwords)"),
     ("zigbee2mqtt", "the Zigbee network (its network key and every paired device)"),
     ("zwave", "the Z-Wave network (its security keys and every paired device)"),
+    ("ecowitt", "the Ecowitt gateway's service config (its message broker password)"),
     ("mirror", "Follow a site: the config of the followed dongles' mirrors"),
     ("ntfy", "the ntfy server's config (notifications on this box)"),
     ("state", "everything the box has been told or has learned: the site and every module's settings, passwords and "
@@ -93,7 +94,7 @@ VOLUMES = (
     ("tts-data", "the downloaded text-to-speech voice"),
 )
 # Every compose profile of compose.yaml, so `down` also removes services the box has turned on.
-PROFILES = ("backup", "cameras", "follow1", "follow2", "follow3", "follow4", "ntfy", "propane", "support", "tts",
+PROFILES = ("backup", "cameras", "ecowitt", "follow1", "follow2", "follow3", "follow4", "ntfy", "propane", "support", "tts",
             "tunnel", "zigbee", "zwave")
 
 # Units that write into the stack or restart it; paused during the erase, started again after.
@@ -109,6 +110,7 @@ MODULES = {
     "backup": "settings in state/ (the stick choice); the stick itself is never touched",
     "boiler": "settings in state/; its Home Assistant package goes with Home Assistant",
     "cameras": "settings in state/ and go2rtc.yaml",
+    "ecowitt": "settings in state/, ecowitt/",
     "follow": "settings in state/, the mirrors' config in mirror/",
     "freeze": "settings in state/",
     "generator": "settings in state/",

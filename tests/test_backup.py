@@ -202,6 +202,22 @@ class Restore(unittest.TestCase):
         self.assertNotEqual(after, before)
         self.assertEqual([line.split(":")[0] for line in after.split()], ["bridge", "homeassistant", "share"])
 
+    def test_the_ecowitt_service_gets_the_restored_password(self):
+        """Its config isn't in the backup: with the module on in the restored settings it is written again."""
+        self.secrets = {"mqtt_bridge": "theirs-b", "mqtt_homeassistant": "theirs-h", "grafana_admin": "g2"}
+        real = self.fake_restic
+
+        def restic(stack, *args, **kw):
+            out = real(stack, *args, **kw)
+            if args[0] == "restore":
+                write(os.path.join(stack, "state", "restore", "data", "stack", "state", "modules", "ecowitt.json"),
+                      json.dumps({"version": 1, "enabled": True, "settings": {"host": "192.0.2.7"}}))
+            return out
+        with mock.patch.object(backup, "restic", restic):
+            self.assertEqual(backup.restore(self.stack, "NEWSTICK"), 0)
+        cfg = json.load(open(os.path.join(self.stack, "ecowitt", "config.json")))
+        self.assertEqual((cfg["host"], cfg["mqtt"]["password"]), ("192.0.2.7", "theirs-h"))
+
     def test_a_backup_without_passwords_leaves_the_broker_file(self):
         write(os.path.join(self.stack, "mosquitto", "passwd"), "bridge:x\n")
         backup.restore(self.stack, "NEWSTICK")

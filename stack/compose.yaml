@@ -228,6 +228,18 @@ services:
     volumes:
       - ./zwave:/usr/src/app/store
 
+  # Ecowitt weather gateway: every sensor in Home Assistant through MQTT discovery (device "Weather station").
+  # ecowitt-statsd polls the gateway over HTTP and publishes to the broker on 127.0.0.1, so host network. It reads
+  # ecowitt/config.json (the ecowitt module writes it, with statsd and Prometheus off: no port is opened).
+  # Off unless the ecowitt module is on.
+  ecowitt:
+    image: jgulick48/ecowitt-statsd:2026.11.15-2139
+    profiles: [ecowitt]
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./ecowitt:/var/lib/ecowitt-statsd:ro
+
   # Backups to a USB stick (setup/backup.py runs it; not a long-running service).
   backup:
     image: restic/restic:0.20.0
