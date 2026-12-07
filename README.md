@@ -548,7 +548,7 @@ a slab or pipe probe, a room sensor, a thermostat. A critical alert is sent when
 (40 °F / 4.4 °C by default) for 5 minutes, and cleared once it is 1 °C above it again. With the weather module on, a
 warning comes hours earlier: when a hard freeze (20 °F / -6.7 °C by default) is forecast in the next 24 hours while
 the boiler module reports a fault or the battery is at its low level. A watched sensor that stops reporting for 30
-minutes raises its own alert. The wall display gets a panel, Home Assistant gets *Site freeze alert*, *Site lowest
+minutes raises its own alert. The wall display gets a panel while an alert is active, Home Assistant gets *Site freeze alert*, *Site lowest
 watched temperature* and *Site forecast low*, and the Home dashboard a section. It needs no boiler module and
 switches nothing.
 

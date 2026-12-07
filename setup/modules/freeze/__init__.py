@@ -154,11 +154,14 @@ def ha_fields(stack, site):
 
 
 def display_panel(stack, site):
+    """On the wall display only while an alert is active: the watched temperatures are on the start page's card."""
     s = effective(stack)
     if not s["sensors"]:
-        return {"title": "Freeze protection", "level": "warn", "note": "Pick the temperatures to watch in setup", "tiles": []}
+        return None
     us = engine.us(site)
     v = engine.summary(stack, s, site)
+    if not v["active"]:
+        return None
     level = "bad" if "cold" in v["active"] else "warn" if v["active"] else ""
     tiles = [{"k": r["name"], "v": engine.show(r["c"], us) if r["ok"] else "--",
               "tone": "muted" if not r["ok"] else "bad" if r["c"] < s["below_c"] else "fg",
