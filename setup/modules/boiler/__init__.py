@@ -260,7 +260,8 @@ def form_section(stack):
                      for k, t, f in engine.FLUIDS)
     conv = (lambda c: round(c * 9 / 5 + 32)) if us else (lambda c: round(c, 1))
     lv = engine.levels(engine.load(stack), s)
-    learned = (f"learned: controls only about {lv.get('idle', '?')} W, pump {lv.get('pump', '?')} W, burner {lv.get('burner', '?')} W"
+    learned = (f"learned: controls only about {lv.get('idle', '?')} W, "
+               + (f"pump {lv['pump']} W, " if lv.get("pump") is not None else "") + f"burner {lv.get('burner', '?')} W"
                if lv and not lv.get("manual") else "learned from the boiler plug's first day of readings")
     return f"""<fieldset id="boiler"><legend>Boiler</legend>
 <small>Watches the boiler and the floor heating from Home Assistant: the probe board's temperatures, the thermostat and the
@@ -436,8 +437,10 @@ def page(stack, form):
     if lv and lv.get("manual"):
         lvl = f"Burner on above {lv['burner_on']:g} W (set in setup)."
     elif learned:
-        lvl = (f"Learned from {learned['samples']:,} readings: controls only about {learned['idle']} W, pump {learned['pump']} W, "
-               f"pump + fan + burner {learned['burner']} W; burner on above {learned['burner_on']} W.")
+        lvl = (f"Learned from {learned['samples']:,} readings: controls only about {learned['idle']} W, "
+               + (f"pump {learned['pump']} W, pump + fan + burner {learned['burner']} W" if learned.get("pump") is not None
+                  else f"burner running {learned['burner']} W (two levels: no pump on this plug)")
+               + f"; burner on above {learned['burner_on']} W.")
     elif s["roles"].get("boiler_power"):
         lvl = (f"Learning: {v['power_samples']:,} of {engine.LEARN_SAMPLES:,} readings (a day), and the burner has to have run "
                f"a few times. Until then, burner runs and the fault rules wait.")
