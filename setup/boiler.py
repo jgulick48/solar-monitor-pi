@@ -100,6 +100,7 @@ DHW_RISE_C = 8.0                # the hot-water outlet this far over its last ho
 DHW_PAUSE_S = 600               # fault rules wait this long after a hot-water draw
 RUN_CHECK_S = 600               # a burner run must have raised the boiler supply by NO_HEAT_C within this
 NO_HEAT_C = 5.0
+HEAT_LIFT_C = 3.0               # ...unless the supply is this far over the return: a boiler holding its set-point heats
 CURVE_BIN_C = 5
 KEEP_RUNS, KEEP_LOG, KEEP_DAYS = 300, 200, 60
 
@@ -108,7 +109,7 @@ STATES = {"idle": 0, "heating": 1, "hot water": 2, "unclear": 3, "offline": -1, 
 # "alert" = sent through the notifications module, never resets; "note" = logged only
 RULES = (
     ("no_run", "fault", 15 * 60, "Not running on demand: the thermostat calls, the plug shows controls only"),
-    ("no_heat", "fault", 0, "Running but no heat: the burner draws power, the boiler supply hasn't risen 5 °C in 10 minutes"),
+    ("no_heat", "fault", 0, "Running but no heat: the burner draws power, the boiler supply hasn't risen 5 °C in 10 minutes and is no warmer than the return"),
     ("stopped", "fault", 10 * 60, "Stopped during a call: the burner stopped and the boiler supply is cold while the thermostat calls"),
     ("floor_hot", "alert", 5 * 60, "Floor supply too hot"),
     ("freeze", "alert", 5 * 60, "Freeze risk: floor return cold"),
@@ -447,12 +448,17 @@ def step(stack, s, r, now=None, outdoor=None, alert=None, ctx=None):
     # --- rules
     run = st["run"]
     rules_ready = calling is not None and burner is not None
+    # a boiler that holds its supply at a set-point (floor heat) doesn't rise during a run that starts warm: the supply
+    # well over the water coming back is heat all the same
+    back = t.get("boiler_return", t.get("floor_return"))
+    lifting = back is not None and t.get("boiler_supply") is not None and t["boiler_supply"] - back >= HEAT_LIFT_C
     cond = {
         "no_run": rules_ready and calling and not recent_dhw and burner is False and not (st["call"] or {}).get("burned"),
         "stopped": rules_ready and calling and not recent_dhw and burner is False and bool((st["call"] or {}).get("burned"))
         and "boiler_supply" in t and "floor_return" in t and t["boiler_supply"] < t["floor_return"] + 2,
         "no_heat": bool(burner) and not recent_dhw and run is not None and now - run["start"] >= RUN_CHECK_S
-        and run.get("supply_start") is not None and (run.get("supply_max") or -99) - run["supply_start"] < NO_HEAT_C,
+        and run.get("supply_start") is not None and (run.get("supply_max") or -99) - run["supply_start"] < NO_HEAT_C
+        and not lifting,
         "floor_hot": t.get("floor_supply") is not None and t["floor_supply"] > float(s["floor_max_c"]),
         "freeze": t.get("floor_return") is not None and t["floor_return"] < float(s["freeze_c"]),
         "offline": bool(offline),
