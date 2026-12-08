@@ -476,7 +476,7 @@ a week of this has been checked for false faults.</small></p>
 <h2>Per day</h2><table><tr><th>Day</th><th>Runs</th><th>Burner (min)</th><th>Heating (min)</th><th>Hot water (min)</th><th>Faults</th></tr>{days}</table>
 <h2>Faults and alerts</h2><table><tr><th>When</th><th>Kind</th><th>What</th><th>Done</th><th>Cleared</th></tr>{log}</table>
 <p><small>Fault rules: not running on demand (the thermostat calls, no hot-water draw, the plug at controls only for 15
-minutes); running but no heat (burner on 10 minutes, boiler supply up less than 5 °C); stopped during a call (the
+minutes); running but no heat (burner on 10 minutes, boiler supply up less than 5 °C and less than 3 °C over the return); stopped during a call (the
 burner ran, stopped, and the boiler supply fell to the floor return's temperature for 10 minutes). All of them wait
 10 minutes after a hot-water draw.</small></p>"""
     return Response(title="Boiler", body=body)

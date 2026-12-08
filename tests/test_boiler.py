@@ -167,6 +167,18 @@ class Step(Base):
         self.assertTrue(any("Stopped during a call" in m for m in msgs), msgs)
         self.assertFalse(any(x["rule"] == "no_run" for x in self.st()["log"]))
 
+    def test_a_steady_supply_over_the_return_is_heat(self):
+        # debeeld, 2026-12-08: the run starts with the loop warm and the boiler holds 33.6 °C with 22.9 °C coming back
+        self.run_for(2, **IDLE)
+        hot = {**IDLE, "boiler_power": 140.0, "boiler_supply": 33.6, "boiler_return": 22.9, "floor_supply": 33.3,
+               "floor_return": 24.3}
+        msgs = self.run_for(15, **hot)
+        self.assertFalse(any("Running but no heat" in m for m in msgs), msgs)
+        self.assertFalse(any(x["rule"] == "no_heat" for x in self.st()["log"]))
+        # the same run with the supply no warmer than the return: no heat
+        msgs = self.run_for(2, **{**hot, "boiler_supply": 24.0, "floor_supply": 24.5})
+        self.assertTrue(any("Running but no heat" in m for m in msgs), msgs)
+
     def test_alerts_sent_and_cleared(self):
         self.run_for(6, **{**IDLE, "floor_return": 8.0, "floor_supply": 8.5})
         self.assertIn(("boiler_freeze", "critical"), self.sent)
