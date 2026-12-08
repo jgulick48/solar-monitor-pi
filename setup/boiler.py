@@ -94,6 +94,7 @@ OFFSET_MAX_C = 2.0              # a pair further apart than this at rest is a pr
 OFFSET_ALPHA = 0.05
 LEARN_SAMPLES = 24 * 60         # a day of plug readings before its power levels are trusted
 BIN_W = 5
+MIN_STEP_W = 15                 # plug levels closer than this are one level (a reading wanders a few watts)
 PUMP_ON_A = 0.3
 WATER_PUMP_ON_W = 30
 DHW_RISE_C = 8.0                # the hot-water outlet this far over its last hour's low: water is being drawn
@@ -213,8 +214,9 @@ def sun_wm2(stack, now=None):
 # Learning
 # --------------------------------------------------------------------------
 def power_levels(bins):
-    """Three power levels (controls only, pump, pump + fan + burner) from a histogram of plug readings, by k-means on
-    one dimension; None until there's a day of readings and three clearly separate levels."""
+    """The plug's power levels from a histogram of its readings, by k-means on one dimension: controls only, pump, and
+    pump + fan + burner. Levels closer than MIN_STEP_W are one level: a boiler whose pumps are on another plug has only
+    two (controls only, burner), and "pump" is None. None until there's a day of readings and separate levels."""
     pts = sorted((float(k), n) for k, n in bins.items() if n)
     total = sum(n for _, n in pts)
     if total < LEARN_SAMPLES:
@@ -239,11 +241,19 @@ def power_levels(bins):
         c = new
     c = sorted(c)
     weights = [sum(n for v, n in pts if min(range(3), key=lambda j: abs(v - c[j])) == i) for i in range(3)]
-    if c[2] - c[0] < 30 or min(weights) < 0.02 * total:
+    lv = []                                 # [level, readings], with levels too close to tell apart joined
+    for v, n in zip(c, weights):
+        if lv and n and v - lv[-1][0] < MIN_STEP_W:
+            lv[-1] = [(lv[-1][0] * lv[-1][1] + v * n) / (lv[-1][1] + n), lv[-1][1] + n]
+        elif n:
+            lv.append([v, n])
+    if len(lv) < 2 or lv[-1][0] - lv[0][0] < 30 or min(n for _, n in lv) < 0.02 * total:
         return None
-    return {"idle": round(c[0] + BIN_W / 2), "pump": round(c[1] + BIN_W / 2), "burner": round(c[2] + BIN_W / 2),
-            "burner_on": round((c[1] + c[2]) / 2 + BIN_W / 2), "idle_max": round((c[0] + c[1]) / 2 + BIN_W / 2),
-            "samples": total}
+    idle, burner, pump = lv[0][0], lv[-1][0], (lv[1][0] if len(lv) == 3 else None)
+    below = pump if pump is not None else idle
+    return {"idle": round(idle + BIN_W / 2), "pump": None if pump is None else round(pump + BIN_W / 2),
+            "burner": round(burner + BIN_W / 2), "burner_on": round((below + burner) / 2 + BIN_W / 2),
+            "idle_max": round((idle + (lv[1][0])) / 2 + BIN_W / 2), "samples": total}
 
 
 def levels(st, s):

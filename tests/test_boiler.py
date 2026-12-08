@@ -91,6 +91,20 @@ class Readings(unittest.TestCase):
         # one flat level is not three levels
         self.assertIsNone(boiler.power_levels({"5": 2000}))
 
+    def test_power_levels_with_the_pumps_on_another_plug(self):
+        # debeeld, 2026-12-08: 9 W at rest, 135-145 W with the burner on. Split at 140 W, half the burner time was lost
+        lv = boiler.power_levels({"5": 977, "130": 18, "125": 43, "140": 450, "135": 770, "145": 4, "150": 1, "155": 2,
+                                  "115": 1})
+        self.assertIsNone(lv["pump"])
+        self.assertLess(lv["idle"], 15)
+        self.assertTrue(135 <= lv["burner"] <= 145, lv)
+        self.assertTrue(40 < lv["burner_on"] < 110, lv)
+        self.assertEqual(lv["burner_on"], lv["idle_max"])
+        # two levels and nothing between them
+        lv = boiler.power_levels({"5": 1500, "140": 500})
+        self.assertIsNone(lv["pump"])
+        self.assertTrue(40 < lv["burner_on"] < 110, lv)
+
 
 class Step(Base):
     def test_setup_until_required_chosen(self):
