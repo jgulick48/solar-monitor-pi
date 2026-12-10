@@ -101,6 +101,9 @@ DHW_RISE_C = 8.0                # the hot-water outlet this far over its last ho
 DHW_PAUSE_S = 600               # fault rules wait this long after a hot-water draw
 RUN_CHECK_S = 600               # a burner run must have raised the boiler supply by NO_HEAT_C within this
 NO_HEAT_C = 5.0
+DHW_ASSUME_AFTER_S = 180        # no hot-water sensor: a burner run this old that puts no heat in the heating loop...
+DHW_ASSUME_RISE_C = 2.0         # ...(the supply up less than this in that time, and not over the return) is hot water
+DHW_ASSUME_MAX_S = 45 * 60      # ...for this long; a longer run with no heat is a fault after all
 HEAT_LIFT_C = 3.0               # ...unless the supply is this far over the return: a boiler holding its set-point heats
 CURVE_BIN_C = 5
 KEEP_RUNS, KEEP_LOG, KEEP_DAYS = 300, 200, 60
@@ -356,6 +359,19 @@ def step(stack, s, r, now=None, outdoor=None, alert=None, ctx=None):
         dhw = raw["hot_water"] - low >= DHW_RISE_C and (rising or bool(burner))
     elif val("water_pump_power") is not None:
         dhw = val("water_pump_power") >= WATER_PUMP_ON_W and bool(burner)
+    # a boiler that holds its supply at a set-point (floor heat) doesn't rise during a run that starts warm: the supply
+    # well over the water coming back is heat all the same
+    back = t.get("boiler_return", t.get("floor_return"))
+    lifting = back is not None and t.get("boiler_supply") is not None and t["boiler_supply"] - back >= HEAT_LIFT_C
+    # nothing tells a hot-water draw (no outlet probe, no water pump plug): a combi boiler that burns and puts no heat
+    # in the heating loop is making hot water. Assumed, so only for as long as a draw plausibly lasts
+    assumed = False
+    run0 = st.get("run")
+    if (not roles.get("hot_water") and not roles.get("water_pump_power") and burner and run0
+            and now - run0["start"] >= DHW_ASSUME_AFTER_S and "boiler_supply" in raw and not lifting
+            and run0.get("assumed_s", 0) < DHW_ASSUME_MAX_S):
+        prev = _hist_at(st, now, DHW_ASSUME_AFTER_S) or {}
+        assumed = dhw = raw["boiler_supply"] - prev.get("boiler_supply", raw["boiler_supply"]) < DHW_ASSUME_RISE_C
     if dhw:
         st["dhw_last"] = now
     recent_dhw = now - st["dhw_last"] < DHW_PAUSE_S
@@ -424,7 +440,21 @@ def step(stack, s, r, now=None, outdoor=None, alert=None, ctx=None):
                                "outdoor": outdoor}
             day["runs"] += 1
         cls = "dhw_min" if dhw else "heat_min" if state == "heating" else "other_min"
+        if assumed:
+            if not run.get("assumed_s") and not run["dhw_min"]:
+                # the run's first minutes, before this could be told, were hot water as well
+                for k in ("heat_min", "other_min"):
+                    if k == "heat_min":
+                        day[k] = round(max(0.0, day[k] - run[k]), 2)
+                    day["dhw_min"] = round(day["dhw_min"] + run[k], 2)
+                    run["dhw_min"] = round(run["dhw_min"] + run[k], 2)
+                    run[k] = 0.0
+                day["heat_kbtu"] = round(max(0.0, day["heat_kbtu"] - run.get("kbtu", 0.0)), 2)
+                run["kbtu"] = 0.0
+            run["assumed_s"] = run.get("assumed_s", 0) + dt * 60
         run[cls] = round(run[cls] + dt, 2)
+        if output:
+            run["kbtu"] = round(run.get("kbtu", 0.0) + output * dt / 60 / 1000, 2)
         if t.get("boiler_supply") is not None:
             run["supply_max"] = max(run["supply_max"] if run["supply_max"] is not None else -99, t["boiler_supply"])
             if run["supply_start"] is None:
@@ -458,10 +488,6 @@ def step(stack, s, r, now=None, outdoor=None, alert=None, ctx=None):
     # --- rules
     run = st["run"]
     rules_ready = calling is not None and burner is not None
-    # a boiler that holds its supply at a set-point (floor heat) doesn't rise during a run that starts warm: the supply
-    # well over the water coming back is heat all the same
-    back = t.get("boiler_return", t.get("floor_return"))
-    lifting = back is not None and t.get("boiler_supply") is not None and t["boiler_supply"] - back >= HEAT_LIFT_C
     cond = {
         "no_run": rules_ready and calling and not recent_dhw and burner is False and not (st["call"] or {}).get("burned"),
         "stopped": rules_ready and calling and not recent_dhw and burner is False and bool((st["call"] or {}).get("burned"))
@@ -508,7 +534,7 @@ def step(stack, s, r, now=None, outdoor=None, alert=None, ctx=None):
     reset = resets_step(stack, st, s, r, t, burner, now, alert, msgs, offline, ctx or {})
 
     st["days"] = dict(sorted(st["days"].items())[-KEEP_DAYS:])
-    st["last"] = {**reset, "t": now, "state": state, "burner": burner, "calling": calling, "pumps": pumps, "dhw": dhw,
+    st["last"] = {**reset, "t": now, "state": state, "burner": burner, "calling": calling, "pumps": pumps, "dhw": dhw, "dhw_assumed": assumed,
                   "power": power, "outdoor": outdoor, "outdoor_src": (ctx or {}).get("outdoor_src"), "sun_wm2": sun,
                   "temps": {k: round(v, 2) for k, v in t.items()},
                   "floor_diff": None if floor_diff is None else round(floor_diff, 2), "missing": missing,

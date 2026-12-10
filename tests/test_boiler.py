@@ -193,6 +193,44 @@ class Step(Base):
         msgs = self.run_for(2, **{**hot, "boiler_supply": 24.0, "floor_supply": 24.5})
         self.assertTrue(any("Running but no heat" in m for m in msgs), msgs)
 
+    def test_hot_water_is_assumed_without_a_hot_water_sensor(self):
+        # debeeld, 2026-12-08 18:24: 15 minutes of burner at 132 W while the heating loop went on cooling. No outlet
+        # probe there: it is a hot-water draw, not "running but no heat"
+        s = {**S, "roles": {**S["roles"], "hot_water": ""}, "floor_gpm": "5.5"}
+        cool = lambda t0: (lambda t: 22.4 - (t - t0) / 600)
+        loop = dict(floor_supply=27.6, floor_return=21.5, boiler_return=23.2, thermostat=None)
+        self.run_for(5, s=s, boiler_power=8.0, boiler_supply=22.4, **loop)
+        t0 = self.t
+        msgs = self.run_for(15, s=s, boiler_power=132.0, boiler_supply=cool(t0), **loop)
+        self.assertFalse(any("Running but no heat" in m for m in msgs), msgs)
+        st = self.st()
+        self.assertEqual(st["last"]["state"], "hot water")
+        self.assertTrue(st["last"]["dhw_assumed"])
+        day = st["days"]["2026-11-23"]
+        # the whole run is hot water, its first minutes too, and none of it is heat delivered to the floor
+        self.assertAlmostEqual(day["dhw_min"], 15.0, places=1)
+        self.assertEqual((day["heat_min"], day["heat_kbtu"], day["faults"]), (0.0, 0.0, 0))
+        self.run_for(1, s=s, boiler_power=8.0, boiler_supply=20.5, **loop)
+        self.assertEqual(self.st()["runs"][-1]["class"], "hot water")
+        # a run that heats is heating: the supply climbs, then holds over the return
+        self.run_for(12, s=s, boiler_power=8.0, boiler_supply=20.5, **loop)
+        t1 = self.t
+        self.run_for(10, s=s, boiler_power=140.0, boiler_supply=lambda t: min(33.5, 20.5 + (t - t1) / 60 * 2.5), **loop)
+        st = self.st()
+        self.assertEqual(st["last"]["state"], "heating")
+        self.assertFalse(st["last"]["dhw_assumed"])
+        self.assertAlmostEqual(st["days"]["2026-11-23"]["dhw_min"], 15.0, places=1)
+
+    def test_assumed_hot_water_has_a_limit(self):
+        # no heat for longer than a draw lasts is a fault after all
+        s = {**S, "roles": {**S["roles"], "hot_water": ""}}
+        flat = dict(floor_supply=22.0, floor_return=21.5, boiler_supply=21.0, boiler_return=21.2, thermostat=None)
+        self.run_for(3, s=s, boiler_power=8.0, **flat)
+        msgs = self.run_for(44, s=s, boiler_power=132.0, **flat)
+        self.assertFalse(any("Running but no heat" in m for m in msgs), msgs)
+        msgs = self.run_for(20, s=s, boiler_power=132.0, **flat)
+        self.assertTrue(any("Running but no heat" in m for m in msgs), msgs)
+
     def test_alerts_sent_and_cleared(self):
         self.run_for(6, **{**IDLE, "floor_return": 8.0, "floor_supply": 8.5})
         self.assertIn(("boiler_freeze", "critical"), self.sent)

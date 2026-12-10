@@ -433,6 +433,10 @@ def page(stack, form):
                 f"place.</b>" if o.get("wide") is not None else "")
         offs += (f"<li>{pair.title()} pair: the return probe reads {_dt(-o['c'], us)} against the supply, from {o['n']} quiet "
                  f"minutes{(', last ' + _ago(o['at'], now)) if o.get('at') else ''}; corrected for.{wide}</li>")
+    assumed = ("" if s["roles"].get("hot_water") or s["roles"].get("water_pump_power") else
+               f"<p><small>No hot-water sensor is chosen, so hot water is assumed: a burner run that puts no heat in the "
+               f"heating loop counts as hot water for up to {engine.DHW_ASSUME_MAX_S // 60} minutes. Longer than that with no "
+               f"heat is the \"running but no heat\" fault. A hot-water outlet probe makes this certain.</small></p>")
     lv, learned = v["levels"], v["learned_levels"]
     if lv and lv.get("manual"):
         lvl = f"Burner on above {lv['burner_on']:g} W (set in setup)."
@@ -476,7 +480,7 @@ a week of this has been checked for false faults.</small></p>
 {_resets_html(s, v, us, when)}
 {_efficiency_html(stack, s, us)}
 <h2>Burner runs</h2><table><tr><th>Started</th><th>Length</th><th>Kind</th><th>Boiler supply</th><th>Outdoor</th></tr>{runs}</table>
-<h2>Per day</h2><table><tr><th>Day</th><th>Runs</th><th>Burner (min)</th><th>Heating (min)</th><th>Hot water (min)</th><th>Faults</th></tr>{days}</table>
+<h2>Per day</h2><table><tr><th>Day</th><th>Runs</th><th>Burner (min)</th><th>Heating (min)</th><th>Hot water (min)</th><th>Faults</th></tr>{days}</table>{assumed}
 <h2>Faults and alerts</h2><table><tr><th>When</th><th>Kind</th><th>What</th><th>Done</th><th>Cleared</th></tr>{log}</table>
 <p><small>Fault rules: not running on demand (the thermostat calls, no hot-water draw, the plug at controls only for 15
 minutes); running but no heat (burner on 10 minutes, boiler supply up less than 5 °C and less than 3 °C over the return); stopped during a call (the
@@ -636,7 +640,8 @@ def display_panel(stack, site):
     known = last.get("burner") is not None          # else the state is from the temperatures: no burner time to show
     tiles = [{"k": "Boiler", "v": state.capitalize(), "tone": "bad" if v["fault"] else "warn" if state == "heating"
               else "load" if state == "hot water" else "fg",
-              "s": f"{today.get('runs', 0)} runs, {today.get('burner_min', 0):.0f} min today" if known else "from the temperatures"},
+              "s": "assumed: burning, no heat to the floor" if last.get("dhw_assumed") else
+              f"{today.get('runs', 0)} runs, {today.get('burner_min', 0):.0f} min today" if known else "from the temperatures"},
              {"k": "Burner, last hour", "v": f"{v['burner_last_hour'] / 60 * 100:.0f}%", "bar": v["burner_last_hour"] / 60 * 100,
               "s": f"today: heat {today.get('heat_min', 0):.0f}, hot water {today.get('dhw_min', 0):.0f} min"} if known else
              {"k": "Burner", "v": "--", "s": _burner_unknown(s, v).replace("burner time ", "", 1)},
