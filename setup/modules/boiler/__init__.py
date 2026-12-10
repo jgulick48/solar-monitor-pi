@@ -433,8 +433,8 @@ def page(stack, form):
                 f"place.</b>" if o.get("wide") is not None else "")
         offs += (f"<li>{pair.title()} pair: the return probe reads {_dt(-o['c'], us)} against the supply, from {o['n']} quiet "
                  f"minutes{(', last ' + _ago(o['at'], now)) if o.get('at') else ''}; corrected for.{wide}</li>")
-    assumed = ("" if s["roles"].get("hot_water") or s["roles"].get("water_pump_power") else
-               f"<p><small>No hot-water sensor is chosen, so hot water is assumed: a burner run that puts no heat in the "
+    assumed = ("" if s["roles"].get("hot_water") else
+               f"<p><small>No hot-water outlet probe is chosen, so hot water is assumed: a burner run that puts no heat in the "
                f"heating loop counts as hot water for up to {engine.DHW_ASSUME_MAX_S // 60} minutes. Longer than that with no "
                f"heat is the \"running but no heat\" fault. A hot-water outlet probe makes this certain.</small></p>")
     lv, learned = v["levels"], v["learned_levels"]

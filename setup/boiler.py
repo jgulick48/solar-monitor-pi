@@ -363,11 +363,12 @@ def step(stack, s, r, now=None, outdoor=None, alert=None, ctx=None):
     # well over the water coming back is heat all the same
     back = t.get("boiler_return", t.get("floor_return"))
     lifting = back is not None and t.get("boiler_supply") is not None and t["boiler_supply"] - back >= HEAT_LIFT_C
-    # nothing tells a hot-water draw (no outlet probe, no water pump plug): a combi boiler that burns and puts no heat
-    # in the heating loop is making hot water. Assumed, so only for as long as a draw plausibly lasts
+    # no outlet probe to tell a hot-water draw: a combi boiler that burns and puts no heat in the heating loop is making
+    # hot water. The water pump's plug can't say so on its own (a pressure tank delays the pump, and the boiler also
+    # burns to keep its hot water ready with no water drawn). Assumed, so only for as long as a draw plausibly lasts
     assumed = False
     run0 = st.get("run")
-    if (not roles.get("hot_water") and not roles.get("water_pump_power") and burner and run0
+    if (not roles.get("hot_water") and not dhw and burner and run0
             and now - run0["start"] >= DHW_ASSUME_AFTER_S and "boiler_supply" in raw and not lifting
             and run0.get("assumed_s", 0) < DHW_ASSUME_MAX_S):
         prev = _hist_at(st, now, DHW_ASSUME_AFTER_S) or {}
@@ -441,7 +442,7 @@ def step(stack, s, r, now=None, outdoor=None, alert=None, ctx=None):
             day["runs"] += 1
         cls = "dhw_min" if dhw else "heat_min" if state == "heating" else "other_min"
         if assumed:
-            if not run.get("assumed_s") and not run["dhw_min"]:
+            if not run.get("assumed_s"):
                 # the run's first minutes, before this could be told, were hot water as well
                 for k in ("heat_min", "other_min"):
                     if k == "heat_min":

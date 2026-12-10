@@ -221,6 +221,16 @@ class Step(Base):
         self.assertFalse(st["last"]["dhw_assumed"])
         self.assertAlmostEqual(st["days"]["2026-11-23"]["dhw_min"], 15.0, places=1)
 
+    def test_hot_water_is_assumed_with_only_the_water_pump_plug(self):
+        # the pump runs a minute at a time off its pressure tank: the minutes between are hot water all the same
+        s = {**S, "roles": {**S["roles"], "hot_water": "", "water_pump_power": "sensor.water_pump_power"}}
+        flat = dict(floor_supply=22.0, floor_return=21.5, boiler_supply=21.0, boiler_return=21.2, thermostat=None)
+        self.run_for(3, s=s, boiler_power=8.0, water_pump_power=2.0, **flat)
+        msgs = self.run_for(15, s=s, boiler_power=132.0, **flat,
+                            water_pump_power=lambda t: 900.0 if int(t / 60) % 5 == 0 else 2.0)
+        self.assertFalse(any("Running but no heat" in m for m in msgs), msgs)
+        self.assertAlmostEqual(self.st()["days"]["2026-11-23"]["dhw_min"], 15.0, places=1)
+
     def test_assumed_hot_water_has_a_limit(self):
         # no heat for longer than a draw lasts is a fault after all
         s = {**S, "roles": {**S["roles"], "hot_water": ""}}
