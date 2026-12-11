@@ -99,6 +99,23 @@ ledge = true;
 ledge_in = 4.2;            // how far it reaches under the carrier from its bottom edge: 1.4 mm short of the blocks' solder pads
 ledge_len = 10.0;          // along the bottom edge, from the right corner
 
+/* [Speaker plug: under the ESP board at its network jack end; a notch below the jack's slot in the base lets it through] */
+spk = true;
+spk_w = 9.0;               // the notch, centred under the jack
+spk_h = 5.0;               // below the ESP board's bottom
+spk_dx = 0;                // its centre from the jack's centre, along the wall
+
+/* [Lettering] */
+label_font = "DejaVu Sans:style=Bold";     // a bold face: a regular one's strokes are thinner than a 0.4 mm nozzle's line
+label_grow = 0.1;          // every stroke made this much fatter each side
+
+/* [Keys: tongues on the cover's rim in notches of the base's rim, so the halves line up before the screws go in] */
+key_len = 10.0;
+key_h = 2.5;               // how far a tongue reaches behind the split
+key_fit = 0.2;             // room around a tongue
+key_left = [25, 55];       // their centres on the left wall, board y: clear of BOOT's hole and the pillars
+key_right = [37.25, 66];   // on the right wall: between and below its two pillars
+
 /* [Box] */
 wall = 2.4;
 floor_t = 2.0;
@@ -219,7 +236,31 @@ module pillar_block(p, x1, z0, z1) {
 }
 
 module front_text(s, x, y, size = 3.5, halign = "center") {
-    translate([x, y, out_h - 0.6]) linear_extrude(1) text(s, size = size, halign = halign, valign = "center");
+    translate([x, y, out_h - 0.6]) linear_extrude(1) label(s, size, halign);
+}
+
+module label(s, size, halign = "center") {
+    offset(delta = label_grow) text(s, size = size, font = label_font, halign = halign, valign = "center");
+}
+
+// A key: the inner half of a side wall's thickness, key_h behind the split. key_cut() is the notch in the base's rim,
+// key_tab() the cover's tongue in it, with a bevel on its leading edges.
+module key_cut(yc, right) {
+    translate([right ? out_l - wall - 0.01 : wall / 2, yc - key_len / 2, split - key_h]) cube([wall / 2 + 0.01, key_len, key_h + 0.01]);
+}
+
+module key_tab(yc, right) {
+    w = wall / 2 - key_fit;
+    xa = right ? out_l - wall : wall / 2 + key_fit;
+    hull() {
+        translate([xa, yc - key_len / 2 + key_fit, split - key_h + key_fit + 0.5]) cube([w, key_len - 2 * key_fit, key_h - key_fit - 0.5 + 0.01]);
+        translate([right ? xa : xa + 0.4, yc - key_len / 2 + key_fit + 0.4, split - key_h + key_fit]) cube([w - 0.4, key_len - 2 * key_fit - 0.8, 0.01]);
+    }
+}
+
+module keys(cut) {
+    for (y = key_left) if (cut) key_cut(by(y), false); else key_tab(by(y), false);
+    for (y = key_right) if (cut) key_cut(by(y), true); else key_tab(by(y), true);
 }
 
 module shell() {
@@ -259,6 +300,8 @@ module shell() {
         // bottom wall. Network jack: behind the split a slot as wide as the ESP board, in front a U around the jack
         translate([esp_x0 - 0.5, -1, esp_z - 0.5]) cube([board_w + 1, wall + 2, split - esp_z + 0.51]);
         translate([esp_x0 + board_w - rj45_y - rj45_w - 0.4, -1, esp_z]) cube([rj45_w + 0.8, wall + 2, jack_top - esp_z]);
+        // the speaker plug's notch, below that slot
+        if (spk) translate([esp_x0 + board_w - rj45_y - rj45_w / 2 + spk_dx - spk_w / 2, -1, esp_z - spk_h]) cube([spk_w, wall + 2, spk_h]);
         // P5-P8 and HEAT (and A2): a window each, open to the split, just wider than the block (3.81 mm blocks leave
         // a 2.1 mm post between windows; 5.08 mm ones run together into one window)
         for (x = bottom_x) translate([bx(x) - term_w / 2 - term_win, -1, term_z[0]])
@@ -317,11 +360,15 @@ module labels() {
 }
 
 module base() {
-    intersection() { shell(); translate([-big / 2, -big / 2, -1]) cube([big, big, split + 1]); }
+    difference() {
+        intersection() { shell(); translate([-big / 2, -big / 2, -1]) cube([big, big, split + 1]); }
+        keys(true);
+    }
 }
 
 module cover() {
     intersection() { shell(); translate([-big / 2, -big / 2, split]) cube([big, big, big]); }
+    keys(false);
 }
 
 module cover_text() {

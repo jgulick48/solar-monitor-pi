@@ -103,6 +103,23 @@ ledge = true;
 ledge_in = 4.2;            // how far it reaches under the carrier from its right edge: 1.4 mm short of HEAT's solder pads
 ledge_len = 10.0;          // along the right edge, from the front corner
 
+/* [Speaker plug: under the ESP board at its network jack end; a notch below the jack's slot in the base lets it through] */
+spk = true;
+spk_w = 9.0;               // the notch, centred under the jack
+spk_h = 5.0;               // below the ESP board's bottom
+spk_dy = 0;                // its centre from the jack's centre, along the wall
+
+/* [Lettering] */
+label_font = "DejaVu Sans:style=Bold";     // a bold face: a regular one's strokes are thinner than a 0.4 mm nozzle's line
+label_grow = 0.1;          // every stroke made this much fatter each side
+
+/* [Keys: tongues on the cover's rim in notches of the base's rim, so the halves line up before the screws go in] */
+key_len = 8.0;
+key_h = 2.5;               // how far a tongue reaches below the split
+key_fit = 0.2;             // room around a tongue
+key_x = 9.0;               // their centres from each end, on the front and back walls: between the corner and the
+                           // RESET/BOOT hole at one end, past the last port window at the other
+
 /* [Box] */
 wall = 2.4;                // 3 perimeters at 0.4 mm nozzle x 2
 floor_t = 2.0;
@@ -159,10 +176,33 @@ module rbox(l, w, h, r) {
 
 module engrave(s, x, y, z, side, size = 3.5) {
     // text 0.6 mm into a wall's outside face; side: "front" (y = 0), "back" (y = out_w), "left" (x = 0), "right" (x = out_l)
-    if (side == "front") translate([x, 0.6, z]) rotate([90, 0, 0]) linear_extrude(1) text(s, size = size, halign = "center", valign = "center");
-    if (side == "back") translate([x, out_w - 0.6, z]) rotate([90, 0, 180]) linear_extrude(1) text(s, size = size, halign = "center", valign = "center");
-    if (side == "left") translate([0.6, y, z]) rotate([90, 0, -90]) linear_extrude(1) text(s, size = size, halign = "center", valign = "center");
-    if (side == "right") translate([out_l - 0.6, y, z]) rotate([90, 0, 90]) linear_extrude(1) text(s, size = size, halign = "center", valign = "center");
+    if (side == "front") translate([x, 0.6, z]) rotate([90, 0, 0]) linear_extrude(1) label(s, size);
+    if (side == "back") translate([x, out_w - 0.6, z]) rotate([90, 0, 180]) linear_extrude(1) label(s, size);
+    if (side == "left") translate([0.6, y, z]) rotate([90, 0, -90]) linear_extrude(1) label(s, size);
+    if (side == "right") translate([out_l - 0.6, y, z]) rotate([90, 0, 90]) linear_extrude(1) label(s, size);
+}
+
+module label(s, size, halign = "center") {
+    offset(delta = label_grow) text(s, size = size, font = label_font, halign = halign, valign = "center");
+}
+
+// A key: the inner half of the front or back wall's thickness, key_h below the split. key_cut() is the notch in the
+// base's rim, key_tab() the cover's tongue in it, with a bevel on its leading edges.
+module key_cut(xc, back) {
+    translate([xc - key_len / 2, back ? out_w - wall - 0.01 : wall / 2, split - key_h]) cube([key_len, wall / 2 + 0.01, key_h + 0.01]);
+}
+
+module key_tab(xc, back) {
+    w = wall / 2 - key_fit;
+    ya = back ? out_w - wall : wall / 2 + key_fit;
+    hull() {
+        translate([xc - key_len / 2 + key_fit, ya, split - key_h + key_fit + 0.5]) cube([key_len - 2 * key_fit, w, key_h - key_fit - 0.5 + 0.01]);
+        translate([xc - key_len / 2 + key_fit + 0.4, back ? ya : ya + 0.4, split - key_h + key_fit]) cube([key_len - 2 * key_fit - 0.8, w - 0.4, 0.01]);
+    }
+}
+
+module keys(cut) {
+    for (x = [key_x, out_l - key_x], back = [false, true]) if (cut) key_cut(x, back); else key_tab(x, back);
 }
 
 module button_hole(side) {
@@ -202,6 +242,8 @@ module shell() {
         // (the slot runs just past the split: ending exactly at it left a paper-thin skin across its top)
         translate([-1, esp_y0 - 0.5, esp_z - 0.5]) cube([wall + 2, board_w + 1, split - esp_z + 0.51]);
         translate([-1, esp_y0 + rj45_y - 0.4, esp_z]) cube([wall + 2, rj45_w + 0.8, jack_top - esp_z]);
+        // the speaker plug's notch, below that slot
+        if (spk) translate([-1, esp_y0 + rj45_y + rj45_w / 2 + spk_dy - spk_w / 2, esp_z - spk_h]) cube([wall + 2, spk_w, spk_h]);
         // the sensor lead's slot, beside the RJ45 slot (3 mm of wall between them)
         if (sens) translate([-1, car_y0 + sens_y - sens_w / 2, split - sens_h]) cube([wall + 2, sens_w, sens_h + 0.01]);
         // probe port windows, open to the split: one per port, front (P1-P4) and back (P5-P8), each just wider than
@@ -245,7 +287,7 @@ module shell() {
 // lettering as separate parts that fill those cuts exactly, flush, to print in another colour.
 module labels() {
     if (wake) translate([wake_c[0] - wake_d / 2 - 2, wake_c[1], out_h - 0.6])
-        linear_extrude(1) text("WAKE", size = 3.5, halign = "right", valign = "center");
+        linear_extrude(1) label("WAKE", 3.5, "right");
     engrave("RESET", btn_xb, 0, split + 3.5, "front", 2.8);    // on the cover, above the hole in the base
     engrave("BOOT", btn_xb, 0, split + 3.5, "back", 2.8);
     for (i = [0 : 3]) {
@@ -299,13 +341,17 @@ module tabs() {
 big = 1000;
 
 module base() {
-    intersection() { shell(); translate([-big / 2, -big / 2, -1]) cube([big, big, split + 1]); }
+    difference() {
+        intersection() { shell(); translate([-big / 2, -big / 2, -1]) cube([big, big, split + 1]); }
+        keys(true);
+    }
     tabs();
     for (e = ears) ear(e[0], e[1], false);
 }
 
 module cover() {
     intersection() { shell(); translate([-big / 2, -big / 2, split]) cube([big, big, big]); }
+    keys(false);
     for (e = ears) ear(e[0], e[1], true);
 }
 
