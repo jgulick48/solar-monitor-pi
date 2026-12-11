@@ -175,6 +175,11 @@ from above. Flash before closing the box, or over the network.
   to it as a part of the same object (PrusaSlicer/OrcaSlicer: right-click
   → *Add part* → *Load*; Bambu Studio: *Add part*), and give the text part its own filament. Printed in one colour,
   the cover alone shows the lettering as recesses.
+- **Ready-made 3MF files:** `box.3mf`, `box-ain.3mf`, `din.3mf` and `din-ain.3mf` (and each with `-508` for the
+  5.08 mm base) hold a whole case on one plate, with each lettered part already one object of two parts, body and
+  lettering, in two materials. Open one in the slicer and give the lettering its filament; nothing has to be added or
+  lined up. The DIN files have the two hooks, the latch and its guide as well. `python3 make_3mf.py` builds them again
+  from the STLs.
 - Hardware: 4 × M3 × 6 self-tapping screws for the carrier, 4 × M3 × 12 self-tapping screws to join base and cover,
   4 × M2 × 4 self-tapping screws for the OLED, a 12 mm panel-mount momentary push button (normally open), and 2 × 4 mm screws through the tabs.
 - A cheap fit check first: print only the RJ45 end of the base (cut the STL in the slicer about 25 mm from that end).
