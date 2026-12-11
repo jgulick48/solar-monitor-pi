@@ -46,6 +46,26 @@ class Readmes(unittest.TestCase):
         """--check passes: every README is what parts_readme.py makes of the board now."""
         self.assertEqual(MOD.main(["--check"]), 0)
 
+    def test_soldering_list_has_every_part_once(self):
+        """SOLDER.md: one row per reference with its value, nothing else; mounting holes are not parts."""
+        import pathlib
+        for v in MOD.VARIANTS:
+            with open(path(v, "SOLDER.md"), encoding="utf-8") as f:
+                text = f.read()
+            rows = [line.split(" | ") for line in text.splitlines() if line.startswith("| ") and "---" not in line
+                    and not line.startswith("| Ref")]
+            refs = [r[0].strip("| ") for r in rows]
+            on_board = {r for r, *_ in MOD.footprints(pathlib.Path(path(v, f"carrier-{v}.kicad_pcb"))) if r[0] != "H"}
+            self.assertEqual(sorted(refs), sorted(on_board), v)
+            self.assertTrue(all(len(r) == 2 and r[1].strip(" |") for r in rows), v)
+            self.assertEqual("## Already fitted by JLCPCB" in text, "smd" in v, v)
+            self.assertIn("| R1 | 4.7 kΩ |", text)
+            self.assertIn(f"| J3 | P1: 3-pin {'5.08' if v.endswith('-508') else '3.81'} mm block |", text)
+            if "smd" in v:                                  # the factory's parts are below the heading, the rest above
+                by_hand = text.split("## Already fitted by JLCPCB")[0]
+                self.assertNotIn("| R1 |", by_hand)
+                self.assertIn("| J1 |", by_hand)
+
     def test_every_footprint_has_a_row(self):
         for v in MOD.VARIANTS:
             boards = MOD.footprints(__import__("pathlib").Path(path(v, f"carrier-{v}.kicad_pcb")))

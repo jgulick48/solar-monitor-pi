@@ -1,5 +1,6 @@
 """Writes fab/<variant>/README.md for each carrier board: which part goes in which spot, a shopping list, and the parts
-that go with the board but are not soldered to it. The spots come from the finished board file
+that go with the board but are not soldered to it; and fab/<variant>/SOLDER.md: only a table of each reference and
+its value, to print and keep beside the board while soldering. The spots come from the finished board file
 (fab/<variant>/carrier-<variant>.kicad_pcb, a text file: no KiCad needed), the JLCPCB assembly list from the SMD
 boards' carrier-<variant>-jlc-bom.csv. What each spot is for comes from the table below, taken from README.md; a
 reference or footprint that table does not know stops the script, so a change to the board can't leave a blank row.
@@ -128,6 +129,44 @@ def part(ref, val, fp):
     if fp == "MountingHole_3.2mm_M3":
         return "none: a bare 3.2 mm hole"
     raise SystemExit(f"{ref}: no part description for value {val!r}, footprint {fp!r}: add it to parts_readme.py")
+
+
+def short(ref, val, fp):
+    """The few words that say what to pick up for this spot: its value, or the connector's kind and label."""
+    fp = fp.split(":")[-1]
+    if fp.startswith("PhoenixContact_"):
+        return f"{val}: 3-pin {'3.81' if 'MC_' in fp else '5.08'} mm block"
+    if m := re.fullmatch(r"PinSocket_1x(\d+)_P2.54mm_Vertical", fp):
+        return f"1×{m[1]} socket ({'ADS1115 module' if ref == 'J19' else 'ESP board'})"
+    if m := re.fullmatch(r"PinHeader_(\d)x0?(\d)_P2.54mm_Vertical", fp):
+        return f"{val}: {m[1]}×{m[2]} pin header" + (" + jumper cap" if ref in ("J20", "J21") else "")
+    if fp.startswith("Jack_3.5mm"):
+        return f"{val}: 3.5 mm jack"
+    if ref[0] == "R":
+        return value(val)
+    if ref[0] == "C":
+        return value(val) + (f", {VOLTS[ref]}" if ref in VOLTS else "")
+    if ref[0] == "D":
+        return f"{val} TVS diode, band as printed"
+    if ref[0] == "U":
+        return f"{val} {'optocoupler' if ref == 'U1' else 'DC-DC module'}"
+    raise SystemExit(f"{ref}: no short name for value {val!r}, footprint {fp!r}: add it to parts_readme.py")
+
+
+def solder(v):
+    """SOLDER.md: reference -> value, resistors first, in number order. Mounting holes are left out."""
+    fab = HERE / "fab" / v
+    assembled = jlc(fab / f"carrier-{v}-jlc-bom.csv") if "smd" in v else {}
+    fps = sorted((f for f in footprints(fab / f"carrier-{v}.kicad_pcb") if not f[0].startswith("H")),
+                 key=lambda f: ("RCDUJ".index(f[0][0]), int(f[0][1:])))
+    L = [f"# Carrier board `{v}`: soldering list", ""]
+    for title, mine in (("", [f for f in fps if f[0] not in assembled]),
+                        ("Already fitted by JLCPCB", [f for f in fps if f[0] in assembled])):
+        if mine:
+            L += ([f"## {title}", ""] if title else []) + ["| Ref | Value |", "| --- | --- |"]
+            L += [f"| {ref} | {short(ref, val, fp)}{' (on the back)' if side == 'B.Cu' else ''} |"
+                  for ref, val, fp, side in mine] + [""]
+    return "\n".join(L)
 
 
 def footprints(path):
@@ -282,13 +321,14 @@ def main(argv):
         raise SystemExit(f"unknown variant: {bad}")
     stale = []
     for v in names:
-        out, new = HERE / "fab" / v / "README.md", build(v)
-        if check:
-            if not out.exists() or out.read_text(encoding="utf-8") != new:
-                stale.append(v)
-        else:
-            out.write_text(new, encoding="utf-8")
-            print(f"{v}: README.md")
+        for name, new in (("README.md", build(v)), ("SOLDER.md", solder(v))):
+            out = HERE / "fab" / v / name
+            if check:
+                if (not out.exists() or out.read_text(encoding="utf-8") != new) and v not in stale:
+                    stale.append(v)
+            else:
+                out.write_text(new, encoding="utf-8")
+                print(f"{v}: {name}")
     if stale:
         print(f"out of date (run python3 parts_readme.py): {' '.join(stale)}")
         return 1
