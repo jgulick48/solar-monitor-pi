@@ -11,6 +11,9 @@ It's in **two parts, split at the top of the port windows**, so the carrier drop
 - **`cover.stl`:** the upper walls and the top in one piece, with the OLED window, vents and labels. Its lower edge
   closes the slots; the RJ45 passes through a U open at its bottom edge.
 - Four **ears** outside the front and back walls, at the split, hold them together with M3 screws from the top.
+- Four **keys** line the halves up before the screws go in: tongues 8 mm long on the cover's rim, near each corner of
+  the front and back walls, drop 2.5 mm into notches in the base's rim. They are the inner half of the wall's
+  thickness, so they take no room inside (`key_fit`, 0.2 mm, is the room around each).
 - **`base-text.stl`, `cover-text.stl`:** each part's lettering on its own, for a second colour (see *Printing*).
 
 ![Base and cover, front](images/both-front.png)
@@ -35,6 +38,9 @@ buttons and the PoE module. They're in OpenSCAD's preview only, never in the STL
 - **ESP32 board:** plugs into the carrier's sockets 11 mm above it. Its **RJ45 jack's front is flush with the
   outside** of the end wall, so the latch can be pressed to unplug it: the board's end sits in the base's slot, and
   the cover's end wall fits around the jack.
+- **Speaker plug:** the ESP board's speaker socket is under it at the network jack end. A notch 9 mm wide, reaching
+  5 mm below the board, in the base's wall under the jack's slot, lets its plug through (`spk_w`, `spk_h`; `spk_dy`
+  moves it along the wall, and `spk = false` leaves it out). The DIN case has the same notch in its bottom wall.
 - **Probe ports:** the pluggable blocks' faces are at the carrier's edges, each in its own window in the front
   (P1–P4) and back (P5–P8) walls, so probes plug and unplug from outside. A window is 0.5 mm wider than the block
   each side, with a 2.1 mm post between neighbours; the windows are open-topped slots in the base, closed by the
@@ -104,6 +110,9 @@ modules), 93.4 mm high, 45.2 mm deep, plus 5.5 mm behind for the rail.
   WAKE button and every label are on the front. Nothing is on the right side; the left side has only the BOOT hole.
 - **Joining the halves:** four M3 × 12 self-tapping screws from the front, down bores in the cover into pillars in
   the base. The pillars stand in four notches of the carrier's edge, so they take no room along the walls.
+- **Keys:** two tongues 10 mm long on the cover's rim on each side wall drop 2.5 mm into notches in the base's rim, so
+  the halves line up before the screws go in. They are the inner half of the wall's thickness; the sides stay flat
+  outside.
 - **On the rail:** the two hooks hang on the rail's top edge. The latch is a slider that moves up and down in a
   guide on the back, with a tooth at its top that goes behind the rail's bottom edge. Its spring is printed with it:
   a zigzag inside the slider, between the slider and an anchor block that is screwed to the case. Pushing the case
@@ -169,6 +178,10 @@ from above. Flash before closing the box, or over the network.
 - 0.2 mm layers, 3 perimeters, 20% infill, no supports.
 - Base: open side up. Cover: top face down (`cover.stl` is already turned over, by a rotation, so its lettering reads
   the right way).
+- **Lettering** is in a bold face (DejaVu Sans Bold) with every stroke 0.1 mm fatter each side, so the smallest
+  labels' strokes are about 0.7 mm wide: a regular face's were thinner than one 0.4 mm line and did not all print.
+  `label_font` and `label_grow` set it. OpenSCAD falls back to another font if DejaVu Sans isn't installed; the
+  `openscad/openscad` image has it.
 - **Coloured lettering** (multi-colour printers): the labels are 0.6 mm recesses in the cover, and `cover-text.stl` is
   the lettering that fills them exactly, flush with the surface, in the same position as `cover.stl` (the same for
   `base.stl` and `base-text.stl`, which has CT1 and CT2). In the slicer, load `cover.stl`, then add `cover-text.stl`

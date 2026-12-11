@@ -172,5 +172,54 @@ class AnalogOption(unittest.TestCase):
         self.assertIn("h[0] > 90 ? [h[0] + ain_dx, h[1]] : h", self.case)
 
 
+def din(name):
+    with open(os.path.join(ROOT, "enclosure", "boiler-probes-din.scad")) as f:
+        m = re.search(r"^%s = ([^;]+);" % name, f.read(), re.M)
+    return ast.literal_eval(m.group(1))
+
+
+class TestPrintFeedback(unittest.TestCase):
+    """From the first print: fatter lettering, a notch for the speaker plug, and keys that line the halves up."""
+
+    def test_lettering_is_bold_in_both_cases(self):
+        for name in ("boiler-probes-box.scad", "boiler-probes-din.scad"):
+            with open(os.path.join(ROOT, "enclosure", name)) as f:
+                src = f.read()
+            self.assertIn("Bold", re.search(r'^label_font = "([^"]+)"', src, re.M).group(1))
+            self.assertEqual(len(re.findall(r"(?<![a-z_])text\(", src)), 1, name)      # every label goes through label()
+            self.assertIn("offset(delta = label_grow) text(", src)
+
+    def test_speaker_notch_is_under_the_jack(self):
+        for get in (scad, din):
+            self.assertLessEqual(get("spk_w"), get("rj45_w"))
+            self.assertTrue(0 < get("spk_h") < 8.5)             # it stays above the carrier (the sockets are 8.5 + 2.5 high)
+
+    def test_box_keys_clear_the_windows_and_button_holes(self):
+        half, kx = scad("key_len") / 2, scad("key_x")
+        car_x0 = scad("rj45_overhang") - scad("esp_x")
+        btn = scad("rj45_overhang") + scad("btn_x")
+        self.assertLess(kx + half, btn - (scad("btn_hole_d") + 3) / 2)             # the countersink's edge
+        self.assertGreater(kx - half, scad("wall"))                                 # past the corner
+        for ain, term_w in ((False, 12.9), (False, 15.6), (True, 12.9), (True, 15.6)):
+            car = scad("car_l") + (scad("ain_dx") if ain else 0)
+            out_l = car_x0 + car + scad("gap") + scad("wall")
+            ports = scad("port_x") + ([scad("ain_port_x")] if ain else [])
+            last = car_x0 + max(ports) + term_w / 2 + scad("term_win")
+            first = car_x0 + min(ports) - term_w / 2 - scad("term_win")
+            self.assertGreater(out_l - kx - half, last + 1, (ain, term_w))
+            self.assertLess(kx + half, first)
+
+    def test_din_keys_clear_the_pillars_and_boot(self):
+        half = din("key_len") / 2
+        boot = din("car_w") + din("esp_end") - din("btn_x")
+        self.assertTrue(all(abs(y - boot) > half + 4 for y in din("key_left")))
+        for keys, wall_x in ((din("key_left"), 0), (din("key_right"), din("car_l"))):
+            for y in keys:
+                self.assertTrue(half < y < din("car_w") - half)
+                for x0, y0, x1, y1 in din("pillars"):
+                    if x0 <= wall_x <= x1:                                           # a pillar on this wall
+                        self.assertTrue(y + half < y0 - 0.8 or y - half > y1 + 0.8, (y, y0, y1))
+
+
 if __name__ == "__main__":
     unittest.main()
