@@ -221,5 +221,30 @@ class TestPrintFeedback(unittest.TestCase):
                         self.assertTrue(y + half < y0 - 0.8 or y - half > y1 + 0.8, (y, y0, y1))
 
 
+class TestScrewHoleTest(unittest.TestCase):
+    """screw-hole-test.scad: its posts are the cases' standoffs, and its holes span the sizes the cases use."""
+
+    def setUp(self):
+        with open(os.path.join(ROOT, "enclosure", "screw-hole-test.scad")) as f:
+            self.src = f.read()
+
+    def val(self, name):
+        return float(re.search(r"^%s\s*=\s*([0-9.]+)\s*;" % name, self.src, re.M).group(1))
+
+    def test_posts_are_the_cases_standoffs(self):
+        for case in ("boiler-probes-box.scad", "boiler-probes-din.scad"):
+            with open(os.path.join(ROOT, "enclosure", case)) as f:
+                src = f.read()
+            m = re.search(r"cylinder\(d = ([0-9.]+), h = car_under \+ 0\.01\);\s*cylinder\(d = ([0-9.]+),", src)
+            self.assertIsNotNone(m, case)
+            self.assertEqual(float(m.group(1)), self.val("post_d"), case)
+            self.assertEqual(float(re.search(r"^car_under = ([0-9.]+)", src, re.M).group(1)), self.val("post_h"))
+            self.assertEqual(float(re.search(r"^floor_t = ([0-9.]+)", src, re.M).group(1)), self.val("floor_t"))
+            first = self.val("d_from")
+            last = first + (self.val("cols") * self.val("rows") - 1) * self.val("d_step")
+            self.assertTrue(first < float(m.group(2)) < last, case)          # the size in use, with room either side
+            self.assertGreaterEqual(last, 3.4)                               # up to an M3 clearance hole
+
+
 if __name__ == "__main__":
     unittest.main()
