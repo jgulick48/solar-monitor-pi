@@ -59,7 +59,10 @@ buttons and the PoE module. They're in OpenSCAD's preview only, never in the STL
   head and driver) into the base ear. The top has vents over the PoE module.
 - **OLED:** a 0.96" SSD1306 module screws to four posts under the top, its glass behind a chamfered window, toward the
   USB-C end. A short 4-wire lead goes to the carrier's OLED header (GND, VCC, SCL, SDA). Set `oled = false` to leave it
-  out (the box is then 6 mm lower).
+  out (the box is then 7.2 mm lower).
+  The module goes in with its **pin header toward the back** (the top of the lettering), which puts the picture the
+  same way up as the labels. The posts are 3 mm tall and thickened on their outer sides, and the screw holes run
+  1 mm into the top, 4 mm deep in all: an M2 × 5 screw through the module's board uses 3.4 mm of it.
 - **Wake button:** a 12.2 mm hole in the top, in front of the OLED window, labelled WAKE, for a 12 mm panel-mount
   momentary button held by its nut (`wake_d = 16.2` for a 16 mm one). Below it there's about 21 mm free above the
   HEAT block and port P4 for its body and lugs. Two wires go to the carrier's BTN header (GPIO47 and GND); pressing it
@@ -150,7 +153,8 @@ Render it like the box, with `boiler-probes-din.scad` and `PART` set to `base`, 
 | `btn_z` | −1.5 mm | RESET and BOOT's centre height from the ESP board's bottom |
 | `sock_h` | 11 mm | ESP board bottom above the carrier: the female headers' height plus the male headers' spacer |
 | `oled_pcb`, `oled_holes` | 27.3 × 27.8, 23.3 × 23.8 mm | The OLED module's board and M2 hole spacing (these modules vary) |
-| `oled_view_dy`, `oled_glass_h`, `oled_depth` | −1.5, 1.8, 6 mm | The display's offset from the module's centre, its glass height, and the module's depth with its wires |
+| `oled_view_dy`, `oled_glass_h`, `oled_depth` | +1.5, 1.8, 6 mm | The display's offset from the module's centre (toward the pin edge), its glass height, and the module's depth with its wires |
+| `oled_post_h`, `oled_post_d`, `oled_post_out`, `oled_screw_d` | 3, 4.2, 1.2, 1.7 mm | The OLED's posts: height, width, extra thickness on the outer side, and screw hole |
 
 ## Analog option (box)
 
@@ -194,7 +198,7 @@ from above. Flash before closing the box, or over the network.
   lined up. The DIN files have the two hooks, the latch and its guide as well. `python3 make_3mf.py` builds them again
   from the STLs.
 - Hardware: 4 × M3 × 6 self-tapping screws for the carrier, 4 × M3 × 12 self-tapping screws to join base and cover,
-  4 × M2 × 4 self-tapping screws for the OLED, a 12 mm panel-mount momentary push button (normally open), and 2 × 4 mm screws through the tabs.
+  4 × M2 × 5 self-tapping screws for the OLED, a 12 mm panel-mount momentary push button (normally open), and 2 × 4 mm screws through the tabs.
 - A cheap fit check first: print only the RJ45 end of the base (cut the STL in the slicer about 25 mm from that end).
 - **Screw hole test:** `screw-hole-test.stl` is a 61 × 30 mm plate of twelve standoffs like the cases' own, with holes
   drawn from 2.4 to 3.5 mm in 0.1 mm steps and each one's size beside it. Printed holes come out smaller than drawn,

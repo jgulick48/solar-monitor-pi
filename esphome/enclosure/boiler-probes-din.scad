@@ -77,8 +77,14 @@ oled = true;
 oled_pcb = [27.3, 27.8];   // MEASURE
 oled_holes = [23.3, 23.8]; // MEASURE
 oled_view = [23.0, 12.5];
-oled_view_dy = -1.5;       // MEASURE: window centre from the module's centre, away from the pin edge (+y = pin edge, up)
-oled_glass_h = 1.8;        // MEASURE
+oled_view_dy = 1.5;        // window centre from the board centre, toward the pin edge (+y = pin edge, the top of
+                           // the picture and of the lettering): the display's lit area is in the glass's top half
+oled_glass_h = 1.8;        // MEASURE: from the module board's face to the glass front
+oled_post_h = 3.0;         // the posts: taller than the glass, so the board is tight on them and the screws have depth
+oled_post_d = 4.2;         // across, on the display's side
+oled_post_out = 1.2;       // and this much more outward, away from the display, for a thicker wall round the screw
+oled_screw_d = 1.7;        // M2 self-tapping
+oled_skin = 1.0;           // top left solid over each screw hole (the hole runs up into the top)
 oled_depth = 6.0;          // MEASURE
 oled_at = [72, 32];        // the module's centre, board coordinates
 
@@ -183,7 +189,7 @@ out_w = car_y0 + car_w + gap + wall;
 in_l = out_l - 2 * wall;
 in_w = out_w - 2 * wall;
 esp_z = car_z + car_t + sock_h;            // the ESP board's bottom
-in_h = esp_z + pcb_t + top_h + 2 + (oled ? oled_depth : 0) - floor_t;
+in_h = esp_z + pcb_t + top_h + 2 + (oled ? oled_depth + oled_post_h - oled_glass_h : 0) - floor_t;
 out_h = floor_t + in_h + top_t;
 term_z = [car_z + car_t - 0.5, car_z + car_t + term_h + 0.5];
 split = term_z[1];                         // base behind, cover in front
@@ -283,11 +289,9 @@ module shell() {
                 pillar_block(use_pillars[i], use_cover_x1[i], split, out_h - top_t + 0.01);
             }
             if (oled)
-                for (dx = [-oled_holes[0] / 2, oled_holes[0] / 2], dy = [-oled_holes[1] / 2, oled_holes[1] / 2])
-                    translate([oled_c[0] + dx, oled_c[1] + dy, out_h - top_t - oled_glass_h]) difference() {
-                        cylinder(d = 4.2, h = oled_glass_h + 0.01);
-                        translate([0, 0, -1]) cylinder(d = 1.7, h = oled_glass_h + 1);
-                    }
+                for (sx = [-1, 1], sy = [-1, 1])
+                    translate([oled_c[0] + sx * oled_holes[0] / 2, oled_c[1] + sy * oled_holes[1] / 2, out_h - top_t - oled_post_h])
+                        hull() for (o = [0, oled_post_out]) translate([sx * o, sy * o, 0]) cylinder(d = oled_post_d, h = oled_post_h + 0.01);
         }
         // cover screws: pilot in the base pillar, clearance and a bore for the head in the cover's
         for (c = use_screws) translate([bx(c[0]), by(c[1]), 0]) {
@@ -325,6 +329,9 @@ module shell() {
                 translate([esp_x0 + board_w - poe_w + 3, by(car_w + esp_end - poe_x - 4 - i * 4) - 2, out_h - top_t - 1])
                     cube([poe_w - 6, 2, top_t + 2]);
         if (oled) {
+            for (sx = [-1, 1], sy = [-1, 1])
+                translate([oled_c[0] + sx * oled_holes[0] / 2, oled_c[1] + sy * oled_holes[1] / 2, out_h - top_t - oled_post_h - 1])
+                    cylinder(d = oled_screw_d, h = oled_post_h + top_t - oled_skin + 1);
             c = [oled_c[0], oled_c[1] + oled_view_dy];
             translate([c[0] - oled_view[0] / 2, c[1] - oled_view[1] / 2, out_h - top_t - 1]) cube([oled_view[0], oled_view[1], top_t + 2]);
             hull() {
@@ -491,7 +498,7 @@ module boards_ghost() {
             translate([board_w - 0.5, btn_x - 2, sock_h + btn_z - 1.5]) cube([1.5, 4, 3]);               // RESET
         }
         if (wake) translate([wake_c[0], wake_c[1], out_h - top_t - wake_depth]) cylinder(d = wake_d - 0.4, h = wake_depth);
-        if (oled) translate([oled_c[0] - oled_pcb[0] / 2, oled_c[1] - oled_pcb[1] / 2, out_h - top_t - oled_depth])
+        if (oled) translate([oled_c[0] - oled_pcb[0] / 2, oled_c[1] - oled_pcb[1] / 2, out_h - top_t - oled_post_h + oled_glass_h - oled_depth])
             cube([oled_pcb[0], oled_pcb[1], oled_depth]);
         // the rail: its two edges and its web
         for (y = [rail_bot, rail_top - 4]) translate([-15, y, -rail_lip]) cube([out_l + 30, 4, rail_lip]);

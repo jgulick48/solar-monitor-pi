@@ -81,8 +81,14 @@ oled = true;
 oled_pcb = [27.3, 27.8];   // MEASURE: module board, across (x) and along the pins' direction (y)
 oled_holes = [23.3, 23.8]; // MEASURE: mounting hole spacing (M2), centred on the board
 oled_view = [23.0, 12.5];  // the window: the 21.7 x 10.9 mm active area plus a margin
-oled_view_dy = -1.5;       // MEASURE: window centre from the board centre, away from the pin edge (+y = pin edge)
-oled_glass_h = 1.8;        // MEASURE: from the module board's face to the glass front; the posts are this tall
+oled_view_dy = 1.5;        // window centre from the board centre, toward the pin edge (+y = pin edge, the top of
+                           // the picture and of the lettering): the display's lit area is in the glass's top half
+oled_glass_h = 1.8;        // MEASURE: from the module board's face to the glass front
+oled_post_h = 3.0;         // the posts: taller than the glass, so the board is tight on them and the screws have depth
+oled_post_d = 4.2;         // across, on the display's side
+oled_post_out = 1.2;       // and this much more outward, away from the display, for a thicker wall round the screw
+oled_screw_d = 1.7;        // M2 self-tapping
+oled_skin = 1.0;           // top left solid over each screw hole (the hole runs up into the top)
 oled_depth = 6.0;          // MEASURE: from the glass front to the back of the module and its wires
 oled_pos = [0, 0];         // offset of the module from its default place (toward the USB-C end, centred across)
 
@@ -158,7 +164,7 @@ out_l = car_x0 + car_le + gap + wall;
 out_w = car_y0 + car_w + gap + wall;
 in_l = out_l - 2 * wall;
 in_w = out_w - 2 * wall;
-in_h = esp_z + pcb_t + top_h + 2 + (oled ? oled_depth : 0) - floor_t;
+in_h = esp_z + pcb_t + top_h + 2 + (oled ? oled_depth + oled_post_h - oled_glass_h : 0) - floor_t;
 out_h = floor_t + in_h + top_t;
 term_z = [car_z + car_t - 0.5, car_z + car_t + term_h + 0.5]; // port windows, bottom and top
 split = term_z[1];                         // base below, cover above
@@ -229,13 +235,11 @@ module shell() {
             // the ledge under the front right corner: the carrier rests on it (no screw), level with the standoffs
             if (ledge) translate([car_x0 + car_le - ledge_in, wall - 0.01, floor_t - 0.01])
                 cube([ledge_in + gap + 0.02, gap + ledge_len + 0.01, car_under + 0.01]);
-            // OLED posts under the top: the module's glass rests just behind the window (M2 self-tapping screws)
+            // OLED posts under the top: the module's board screws to their ends, its glass behind the window (M2 x 5 self-tapping screws)
             if (oled)
-                for (dx = [-oled_holes[0] / 2, oled_holes[0] / 2], dy = [-oled_holes[1] / 2, oled_holes[1] / 2])
-                    translate([oled_c[0] + dx, oled_c[1] + dy, out_h - top_t - oled_glass_h]) difference() {
-                        cylinder(d = 4.2, h = oled_glass_h + 0.01);
-                        translate([0, 0, -1]) cylinder(d = 1.7, h = oled_glass_h + 1);
-                    }
+                for (sx = [-1, 1], sy = [-1, 1])
+                    translate([oled_c[0] + sx * oled_holes[0] / 2, oled_c[1] + sy * oled_holes[1] / 2, out_h - top_t - oled_post_h])
+                        hull() for (o = [0, oled_post_out]) translate([sx * o, sy * o, 0]) cylinder(d = oled_post_d, h = oled_post_h + 0.01);
         }
         // RJ45 end: below the split, a slot as wide as the ESP board from just below it; above, a U around the jack
         // (open at the cover's bottom edge). The jack's front is flush with the outside.
@@ -270,6 +274,9 @@ module shell() {
                     translate([x, esp_y0 + poe_y + 3, out_h - top_t - 1]) cube([2, poe_w - 6, top_t + 2]);
         // OLED window, chamfered 45 degrees on the outside
         if (oled) {
+            for (sx = [-1, 1], sy = [-1, 1])
+                translate([oled_c[0] + sx * oled_holes[0] / 2, oled_c[1] + sy * oled_holes[1] / 2, out_h - top_t - oled_post_h - 1])
+                    cylinder(d = oled_screw_d, h = oled_post_h + top_t - oled_skin + 1);
             c = [oled_c[0], oled_c[1] + oled_view_dy];
             translate([c[0] - oled_view[0] / 2, c[1] - oled_view[1] / 2, out_h - top_t - 1]) cube([oled_view[0], oled_view[1], top_t + 2]);
             hull() {
@@ -391,7 +398,7 @@ module boards_ghost() {
             translate([car_x0 + 84.79, car_y0 + car_w - 42.65, car_z + car_t]) cube([19.65, 7.05, 10.16]);
         }
         if (wake) translate([wake_c[0], wake_c[1], out_h - top_t - wake_depth]) cylinder(d = wake_d - 0.4, h = wake_depth);
-        if (oled) translate([oled_c[0] - oled_pcb[0] / 2, oled_c[1] - oled_pcb[1] / 2, out_h - top_t - oled_depth])
+        if (oled) translate([oled_c[0] - oled_pcb[0] / 2, oled_c[1] - oled_pcb[1] / 2, out_h - top_t - oled_post_h + oled_glass_h - oled_depth])
             cube([oled_pcb[0], oled_pcb[1], oled_depth]);                                               // OLED module
     }
 }
