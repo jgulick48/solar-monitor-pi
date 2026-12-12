@@ -196,6 +196,14 @@ from above. Flash before closing the box, or over the network.
 - Hardware: 4 × M3 × 6 self-tapping screws for the carrier, 4 × M3 × 12 self-tapping screws to join base and cover,
   4 × M2 × 4 self-tapping screws for the OLED, a 12 mm panel-mount momentary push button (normally open), and 2 × 4 mm screws through the tabs.
 - A cheap fit check first: print only the RJ45 end of the base (cut the STL in the slicer about 25 mm from that end).
+- **Screw hole test:** `screw-hole-test.stl` is a 61 × 30 mm plate of twelve standoffs like the cases' own, with holes
+  drawn from 2.4 to 3.5 mm in 0.1 mm steps and each one's size beside it. Printed holes come out smaller than drawn,
+  by an amount that depends on the printer and filament, so print this first with the case's settings, try your
+  screws, and put the size that holds them in the case file: the standoffs' hole in `shell()` (2.6) and
+  `ear_hole[0]` in the box, the standoffs' hole and `screw_pilot` in the DIN case. For the OLED's M2 posts (1.7),
+  render it with `-D d_from=1.4`.
+
+![The screw hole test plate](images/screw-hole-test.png)
 
 ## Rendering
 
