@@ -203,8 +203,9 @@ from above. Flash before closing the box, or over the network.
 - **Screw hole test:** `screw-hole-test.stl` is a 61 × 30 mm plate of twelve standoffs like the cases' own, with holes
   drawn from 2.4 to 3.5 mm in 0.1 mm steps and each one's size beside it. Printed holes come out smaller than drawn,
   by an amount that depends on the printer and filament, so print this first with the case's settings, try your
-  screws, and put the size that holds them in the case file: the standoffs' hole in `shell()` (2.6) and
-  `ear_hole[0]` in the box, the standoffs' hole and `screw_pilot` in the DIN case. For the OLED's M2 posts (1.7),
+  screws, and put the size that holds them in the case file: `standoff_hole` and `ear_hole` in the box,
+  `screw_pilot` and `screw_cover` in the DIN case. They are now drawn at **2.9 mm in the base** (where a screw bites) and
+  **3.0 mm in the cover** (where it passes through), from a printed plate. For the OLED's M2 posts (1.7),
   render it with `-D d_from=1.4`.
 
 ![The screw hole test plate](images/screw-hole-test.png)
