@@ -304,6 +304,54 @@ class ProbeBoard(unittest.TestCase):
         d.update(installed=int(time.time()), built_names=list(probeboard.NAMES), **kw)
         probeboard.save(self.stack, d)
 
+    def test_analog_inputs_on_the_checkup_page(self):
+        """A board built with the analog inputs: their readings, and for a tank how full it is and what is left."""
+        self.installed()
+        self.assertEqual(len(mod.checks(self.stack, self.events(analog_a1=62.0))), 3)        # a standard board: no row
+        ma = {"range": "ma", "lo": 0.0, "hi": 100.0, "unit": "%"}
+        self.installed(ain=True, built_ain=True, built_analog=[ma, ma])
+        row = mod.checks(self.stack, self.events(analog_a1=62.04, analog_a2=-24.9))[3]
+        self.assertEqual((row["title"], row["state"]), ("Analog inputs", "ok"))
+        self.assertEqual(row["text"], "A1 62.0 %. A2 has nothing connected.")              # 0 mA: an input not in use
+
+        # the tank: full at 80 %, 1500 gallons then
+        r = mod.save_names(self.stack, {"board": "ain", "a1_name": "Water tank", "a1_full": "80", "a1_size": "1500"})
+        self.assertNotIn("Not", r.setup_msg)
+        t = probeboard.settings(self.stack)["tanks"]
+        self.assertEqual(t[0], {"name": "Water tank", "full": 80.0, "size": 1500.0, "vol": "gal"})
+        self.assertEqual(t[1], {"name": "", "full": None, "size": None, "vol": "gal"})
+        page = mod.setup_section(self.stack)
+        self.assertIn("name='a1_full' value='80'", page)
+        self.assertIn("name='a1_size' value='1500'", page)
+        self.assertNotIn("changed since", page)                                             # no update of the board needed
+        row = mod.checks(self.stack, self.events(analog_a1=62.0, analog_a2=-24.9))[3]
+        self.assertEqual(row["text"], "A1 (Water tank) 62.0 %: 1,162 of 1,500 gal left (78 % full). A2 has nothing connected.")
+        over = mod.checks(self.stack, self.events(analog_a1=91.0, analog_a2=-24.9))[3]
+        self.assertIn("1,500 of 1,500 gal left (100 % full)", over["text"])                # never more than the tank holds
+        # full set, no size: only how full
+        mod.save_names(self.stack, {"board": "ain", "a1_name": "Water tank", "a1_full": "80"})
+        self.assertIn("A1 (Water tank) 40.0 %: 50 % full.", mod.checks(self.stack, self.events(analog_a1=40.0))[3]["text"])
+
+        # an input in use with no loop current, and a module that isn't there
+        row = mod.checks(self.stack, self.events(analog_a1=-24.9, analog_a2=3.0))[3]
+        self.assertEqual(row["state"], "warn")
+        self.assertIn("A1 (Water tank) reads -24.9 %, under its range", row["text"])
+        self.assertIn("A2 3.0 %", row["text"])
+        row = mod.checks(self.stack, self.events())[3]
+        self.assertEqual(row["state"], "warn")
+        self.assertIn("A1 (Water tank) gives no reading", row["text"])
+
+        # a scale in metres, a metric site: litres, and the scale as the board was built with
+        m = {"range": "ma", "lo": 0.0, "hi": 2.0, "unit": "m"}
+        self.installed(ain=True, built_ain=True, built_analog=[m, ma], tanks=[])
+        json.dump({"units": "metric"}, open(os.path.join(self.stack, "state", "site.json"), "w"))
+        mod.save_names(self.stack, {"board": "ain", "a1_range": "ma", "a1_lo": "0", "a1_hi": "2", "a1_unit": "m",
+                                    "a1_name": "Cistern", "a1_full": "1,6", "a1_size": "5000"})
+        self.assertEqual(probeboard.settings(self.stack)["tanks"][0]["vol"], "L")
+        self.assertIn("and then holds (litres)", mod.setup_section(self.stack))
+        row = mod.checks(self.stack, self.events(analog_a1=0.8, analog_a2=-24.9))[3]
+        self.assertIn("A1 (Cistern) 0.8 m: 2,500 of 5,000 L left (50 % full)", row["text"])
+
     def test_events(self):
         got = probeboard.live(self.events())
         self.assertEqual(got[("sensor", "floor_supply")], 41.25)

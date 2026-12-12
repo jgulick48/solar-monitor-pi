@@ -47,7 +47,8 @@ NAME_MAX = 24
 DEFAULTS = {"names": list(NAMES), "built_names": [], "installed": 0, "ha_added": False,
             "old_chip": False,             # an ESP32-P4 before revision 3 needs its own build (boiler-probes.yaml)
             "ain": False, "built_ain": False,   # the carrier's "-ain" board: analog inputs A1 and A2 (BOARDS)
-            "analog": [], "built_analog": []}   # A1's and A2's ranges (clean_analog)
+            "analog": [], "built_analog": [],   # A1's and A2's ranges (clean_analog)
+            "tanks": []}                        # what A1 and A2 measure, for the check-up page (clean_tanks)
 AIN_YAML = "boiler-probes-ain.yaml"         # the analog inputs' package, beside boiler-probes.yaml
 # which carrier board: the firmware differs only by the analog inputs (through-hole or SMD, the terminal pitch and
 # the box or DIN shape all run the same build)
@@ -113,6 +114,46 @@ def clean_analog(items):
             lo, hi = RANGES[rng][3], RANGES[rng][4]
         unit = "".join(c for c in str(it.get("unit") or "") if c.isprintable() and c not in "\"'\\$`{}#:").strip()
         out.append({"range": rng, "lo": lo, "hi": hi, "unit": unit[:UNIT_MAX].strip() or RANGES[rng][5]})
+    return out
+
+
+def clean_tanks(items, vol_unit="gal"):
+    """What A1 and A2 measure, for the check-up page: [{"name", "full", "size", "vol"}, ...]. name is a label ("Water
+    tank"); full is the reading (in the input's own unit) when the tank is full and size is what the tank then holds,
+    in vol ("gal" or "L", the site's units when it was saved). None for full or size: no volume is worked out."""
+    out = []
+    for i in range(2):
+        it = items[i] if i < len(items) and isinstance(items[i], dict) else {}
+        full, size = _number(it.get("full")), _number(it.get("size"))
+        vol = it.get("vol") if it.get("vol") in ("gal", "L") else vol_unit
+        out.append({"name": clean_name(it.get("name"), ""), "full": full,
+                    "size": size if size is not None and size > 0 else None, "vol": vol})
+    return out
+
+
+def analog_readings(stack, readings):
+    """[{"port": "A1", "name", "value", "unit", "low": no loop current, "used": it has a name or a "full" reading,
+    "pct": % full, "left", "size", "vol"}] from
+    live()'s readings, for a board built with the analog inputs ([] otherwise). value is None when the ADS1115
+    gives nothing. With a "full" reading set, pct is how full the tank is (0 to 100, from the scale's low end to
+    "full"); with its size as well, left is what it holds now."""
+    d = settings(stack)
+    if not d.get("built_ain"):
+        return []
+    analog = clean_analog(d.get("built_analog") or [])
+    out = []
+    for i, (a, t) in enumerate(zip(analog, clean_tanks(d.get("tanks") or [])), 1):
+        v = readings.get(("sensor", f"analog_a{i}"))
+        r = {"port": f"A{i}", "name": t["name"], "value": v, "unit": a["unit"], "low": False, "pct": None,
+             "left": None, "size": t["size"], "vol": t["vol"], "used": bool(t["name"] or t["full"] is not None)}
+        if v is not None:
+            # a 4-20 mA sensor never gives less than 4 mA: well under the scale's low end, the loop is open
+            r["low"] = a["range"] == "ma" and (v - a["lo"]) / (a["hi"] - a["lo"]) < -0.05
+            if t["full"] is not None and t["full"] != a["lo"] and not r["low"]:
+                r["pct"] = max(0.0, min(100.0, (v - a["lo"]) / (t["full"] - a["lo"]) * 100))
+                if t["size"] is not None:
+                    r["left"] = t["size"] * r["pct"] / 100
+        out.append(r)
     return out
 
 
