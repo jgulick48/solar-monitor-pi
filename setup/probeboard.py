@@ -46,7 +46,8 @@ NAMES = ["Floor supply", "Floor return", "Boiler supply", "Boiler return", "Hot 
 NAME_MAX = 24
 DEFAULTS = {"names": list(NAMES), "built_names": [], "installed": 0, "ha_added": False,
             "old_chip": False,             # an ESP32-P4 before revision 3 needs its own build (boiler-probes.yaml)
-            "ain": False, "built_ain": False}   # the carrier's "-ain" board: analog inputs A1 and A2 (BOARDS)
+            "ain": False, "built_ain": False,   # the carrier's "-ain" board: analog inputs A1 and A2 (BOARDS)
+            "analog": [], "built_analog": []}   # A1's and A2's ranges (clean_analog)
 AIN_YAML = "boiler-probes-ain.yaml"         # the analog inputs' package, beside boiler-probes.yaml
 # which carrier board: the firmware differs only by the analog inputs (through-hole or SMD, the terminal pitch and
 # the box or DIN shape all run the same build)
@@ -82,6 +83,49 @@ def ota_password(stack):
     return ss.secret(stack, "probeboard_ota_password", lambda: secrets.token_hex(16))
 
 
+# An analog input's range, by the board's range jumper (J20 for A1, J21 for A2): its name on the setup page, the volts
+# at the ADS1115 for the sensor's lowest and highest signal, and what the reading shows for them unless set otherwise.
+RANGES = {"ma": ("4-20 mA (jumper cap on \"mA\")", 0.6, 3.0, 0.0, 100.0, "%"),
+          "10v": ("0-10 V (jumper cap on \"10V\")", 0.0, 10 * 2.2 / 6.9, 0.0, 10.0, "V"),
+          "3v3": ("0-3.3 V (no jumper cap)", 0.0, 3.3, 0.0, 3.3, "V")}
+UNIT_MAX = 8
+
+
+def _number(v):
+    """A finite number from a form field or the settings, or None (empty, or not a number)."""
+    try:
+        x = float(str(v).strip().replace(",", "."))
+    except ValueError:
+        return None
+    return x if math.isfinite(x) and abs(x) < 1e9 else None
+
+
+def clean_analog(items):
+    """A1's and A2's settings from the form or the settings file, made whole: [{"range", "lo", "hi", "unit"}, ...].
+    lo and hi are what the reading shows at the sensor's lowest and highest signal (a 4-20 mA level sensor: 0 and
+    100 %; a 0-6 bar one: 0 and 6 bar); None or equal ends, or no unit, mean the range's own."""
+    out = []
+    for i in range(2):
+        it = items[i] if i < len(items) and isinstance(items[i], dict) else {}
+        rng = it.get("range") if it.get("range") in RANGES else "ma"
+        lo, hi = _number(it.get("lo")), _number(it.get("hi"))
+        if lo is None or hi is None or lo == hi:
+            lo, hi = RANGES[rng][3], RANGES[rng][4]
+        unit = "".join(c for c in str(it.get("unit") or "") if c.isprintable() and c not in "\"'\\$`{}#:").strip()
+        out.append({"range": rng, "lo": lo, "hi": hi, "unit": unit[:UNIT_MAX].strip() or RANGES[rng][5]})
+    return out
+
+
+def analog_subs(analog):
+    """The analog package's substitutions (boiler-probes-ain.yaml) for clean_analog()'s settings."""
+    subs = {}
+    for i, a in enumerate(clean_analog(analog), 1):
+        _, v0, v1 = RANGES[a["range"]][:3]
+        subs.update({f"a{i}_v0": f"{v0:.6g}", f"a{i}_v1": f"{v1:.6g}", f"a{i}_lo": f"{a['lo']:.6g}",
+                     f"a{i}_hi": f"{a['hi']:.6g}", f"a{i}_unit": a["unit"]})
+    return subs
+
+
 # --------------------------------------------------------------------------
 # The build files
 # --------------------------------------------------------------------------
@@ -99,9 +143,9 @@ def workdir(stack):
     return os.path.join(stack, "state", "esphome")
 
 
-def write_build_files(stack, names, old_chip=False, ain=False):
+def write_build_files(stack, names, old_chip=False, ain=False, analog=()):
     """state/esphome/: boiler-probes.yaml and the analog inputs' package (copied), secrets.yaml (this box's) and
-    box.yaml (the port names, and the analog package for an "-ain" board)."""
+    box.yaml (the port names, and the analog package with its inputs' ranges for an "-ain" board)."""
     wd = workdir(stack)
     os.makedirs(wd, mode=0o700, exist_ok=True)
     src = source_yaml()
@@ -112,6 +156,8 @@ def write_build_files(stack, names, old_chip=False, ain=False):
                         f"api_encryption_key: {json.dumps(api_key(stack))}\nota_password: {json.dumps(ota_password(stack))}\n", 0o600)
     subs = "".join(f"  p{i}_name: {json.dumps(n)}\n" for i, n in enumerate(names, 1))
     subs += f"  old_chip: \"{'true' if old_chip else 'false'}\"\n"
+    if ain:
+        subs += "".join(f"  {k}: {json.dumps(v)}\n" for k, v in analog_subs(list(analog)).items())
     ss.write_if_changed(os.path.join(wd, "box.yaml"),
                         "# Written by the solar monitor (the probe board's port names); edits are overwritten.\n"
                         f"substitutions:\n{subs}\npackages:\n  board: !include boiler-probes.yaml\n"
@@ -211,7 +257,8 @@ def run_job(stack, kind):
          message="")
     try:
         ain = bool(d.get("ain"))
-        wd = write_build_files(stack, names, bool(d.get("old_chip")), ain)
+        analog = clean_analog(d.get("analog") or [])
+        wd = write_build_files(stack, names, bool(d.get("old_chip")), ain, analog)
         if subprocess.run(DOCKER + ["image", "inspect", IMAGE], capture_output=True).returncode != 0:
             _job(stack, step="Getting ESPHome (the first time only: about 1.5 GB)")
             if _run_logged(stack, DOCKER + ["pull", IMAGE], log, 3600) != 0:
@@ -233,7 +280,7 @@ def run_job(stack, kind):
                                    "Hold BOOT, press and release RESET, then release BOOT, and install again")
             raise RuntimeError("the build or the install failed (the log above says why)")
         d = settings(stack)
-        d.update(installed=int(time.time()), built_names=names, built_ain=ain)
+        d.update(installed=int(time.time()), built_names=names, built_ain=ain, built_analog=analog)
         save(stack, d)
         msgs = ["installed over USB" if kind == "usb" else "updated over the network"]
         if not d["ha_added"]:

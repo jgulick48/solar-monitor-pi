@@ -123,7 +123,7 @@ class ProbeBoard(unittest.TestCase):
         self.assertEqual(ain["ads1115"], [{"id": "ads_hub", "address": 0x48}])
         self.assertEqual([(x["name"], x["multiplexer"]) for x in ain["sensor"]],
                          [("Analog A1", "A0_GND"), ("Analog A2", "A1_GND")])
-        self.assertEqual(set(ain), {"ads1115", "sensor"})                       # a package: nothing the board file has
+        self.assertEqual(set(ain), {"substitutions", "ads1115", "sensor"})                    # a package: nothing the board file has
         # the board's own file leaves them out, and has the bus they are on
         src = open(os.path.join(wd, "boiler-probes.yaml")).read()
         self.assertNotIn("ads1115", src.replace("ADS1115", ""))
@@ -133,9 +133,61 @@ class ProbeBoard(unittest.TestCase):
         d = probeboard.settings(self.stack)
         d.update(installed=1700000000, built_names=list(d["names"]), built_ain=False)
         probeboard.save(self.stack, d)
-        self.assertIn("The board type changed since", mod.setup_section(self.stack))
+        self.assertIn("The board type or its analog inputs changed since", mod.setup_section(self.stack))
         mod.save_names(self.stack, {})                                          # back to the standard board
-        self.assertNotIn("The board type changed since", mod.setup_section(self.stack))
+        self.assertNotIn("changed since", mod.setup_section(self.stack))
+
+    def test_analog_ranges(self):
+        """Each analog input's sensor type (the board's range jumper) and what its reading shows."""
+        self.assertEqual(probeboard.clean_analog([]), [{"range": "ma", "lo": 0.0, "hi": 100.0, "unit": "%"}] * 2)
+        subs = probeboard.analog_subs([])
+        self.assertEqual((subs["a1_v0"], subs["a1_v1"], subs["a1_lo"], subs["a1_hi"], subs["a1_unit"]),
+                         ("0.6", "3", "0", "100", "%"))                         # 4 and 20 mA across 150 ohms
+        # the package's own defaults are the same, for a build by hand
+        ain = yaml.safe_load(open(os.path.join(os.path.dirname(probeboard.source_yaml()), probeboard.AIN_YAML)))
+        self.assertEqual({k: float(v) if k[3:] != "unit" else v for k, v in ain["substitutions"].items()},
+                         {k: float(v) if k[3:] != "unit" else v for k, v in subs.items()})
+        for i, x in enumerate(ain["sensor"], 1):
+            self.assertEqual(x["unit_of_measurement"], f"${{a{i}_unit}}")
+            self.assertEqual(x["filters"][0]["calibrate_linear"]["datapoints"],
+                             [f"${{a{i}_v0}} -> ${{a{i}_lo}}", f"${{a{i}_v1}} -> ${{a{i}_hi}}"])
+
+        # A1: a 0-10 V sensor (the divider gives 10 V x 2.2 / 6.9); A2: a 0-6 bar 4-20 mA sensor
+        form = {"board": "ain", "a1_range": "10v", "a1_lo": "0", "a1_hi": "100", "a1_unit": "%",
+                "a2_range": "ma", "a2_lo": "0", "a2_hi": "6,0", "a2_unit": 'b"ar$'}
+        mod.save_names(self.stack, form)
+        a = probeboard.settings(self.stack)["analog"]
+        self.assertEqual(a[0], {"range": "10v", "lo": 0.0, "hi": 10.0, "unit": "V"})   # type changed, scale left: its own
+        self.assertEqual(a[1], {"range": "ma", "lo": 0.0, "hi": 6.0, "unit": "bar"})
+        subs = probeboard.analog_subs(a)
+        self.assertAlmostEqual(float(subs["a1_v1"]), 10 * 2.2 / 6.9, places=4)
+        self.assertEqual((subs["a1_v0"], subs["a1_hi"], subs["a1_unit"]), ("0", "10", "V"))
+        self.assertEqual((subs["a2_v0"], subs["a2_v1"], subs["a2_hi"], subs["a2_unit"]), ("0.6", "3", "6", "bar"))
+        # a scale set on purpose is kept, also with the type unchanged; nonsense falls back to the type's own
+        mod.save_names(self.stack, {"board": "ain", "a1_range": "10v", "a1_lo": "0", "a1_hi": "250", "a1_unit": "kPa",
+                                    "a2_range": "3v3", "a2_lo": "x", "a2_hi": "", "a2_unit": ""})
+        a = probeboard.settings(self.stack)["analog"]
+        self.assertEqual(a[0], {"range": "10v", "lo": 0.0, "hi": 250.0, "unit": "kPa"})
+        self.assertEqual(a[1], {"range": "3v3", "lo": 0.0, "hi": 3.3, "unit": "V"})
+        page = mod.setup_section(self.stack)
+        self.assertIn("<option value='10v' selected>", page)
+        self.assertIn("name='a1_hi' value='250'", page)
+        self.assertIn("name='a2_unit' value='V'", page)
+
+        # the build gets them only with the analog board
+        wd = probeboard.write_build_files(self.stack, list(probeboard.NAMES), ain=True, analog=a)
+        box = yaml.safe_load(open(os.path.join(wd, "box.yaml")).read().replace("!include", "include"))
+        self.assertEqual(box["substitutions"]["a1_hi"], "250")
+        self.assertEqual(box["substitutions"]["a2_v1"], "3.3")
+        wd = probeboard.write_build_files(self.stack, list(probeboard.NAMES), analog=a)
+        self.assertNotIn("a1_hi", open(os.path.join(wd, "box.yaml")).read())
+        # changing a range after an install makes an update due
+        d = probeboard.settings(self.stack)
+        d.update(installed=1700000000, built_names=list(d["names"]), built_ain=True, built_analog=a)
+        probeboard.save(self.stack, d)
+        self.assertNotIn("changed since", mod.setup_section(self.stack))
+        mod.save_names(self.stack, {"board": "ain", "a1_range": "ma"})
+        self.assertIn("its analog inputs changed since", mod.setup_section(self.stack))
 
 
     def test_usb(self):

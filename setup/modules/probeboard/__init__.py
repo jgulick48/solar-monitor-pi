@@ -23,11 +23,13 @@ def setup_section(stack, msg=""):
     j = engine.job(stack)
     busy = j.get("status") == "running"
     pending = d["installed"] and d["built_names"] and d["built_names"] != names
-    board_pending = d["installed"] and bool(d.get("ain")) != bool(d.get("built_ain"))
+    analog = engine.clean_analog(d.get("analog") or [])
+    board_pending = d["installed"] and (bool(d.get("ain")) != bool(d.get("built_ain"))
+                                        or bool(d.get("ain")) and analog != engine.clean_analog(d.get("built_analog") or []))
     state = (f"<p>Firmware installed {_when(d['installed'])}"
              + (" &middot; in Home Assistant" if d["ha_added"] else "") + "."
              + (" <b>The port names changed since: update the board to use them.</b>" if pending else "")
-             + (" <b>The board type changed since: update the board to use it.</b>" if board_pending else "") + "</p>"
+             + (" <b>The board type or its analog inputs changed since: update the board to use them.</b>" if board_pending else "") + "</p>"
              if d["installed"] else "<p>Not installed yet.</p>")
     usb = (f"<small>ESP32 found on USB: <code>{html.escape(boards[0])}</code>.</small>" if boards else
            "<small>No ESP32 on the box's USB ports. For the first install, plug the board's USB-C into one of the "
@@ -35,6 +37,14 @@ def setup_section(stack, msg=""):
            "the other.</small>")
     board_opts = "".join(f"<option value='{v}'{' selected' if bool(v) == bool(d.get('ain')) else ''}>{html.escape(t)}</option>"
                          for v, t in engine.BOARDS)
+    analog_rows = "".join(
+        f"<div class='row'><label>A{i} sensor <select name='a{i}_range'>"
+        + "".join(f"<option value='{k}'{' selected' if k == a['range'] else ''}>{html.escape(v[0])}</option>"
+                  for k, v in engine.RANGES.items())
+        + f"</select></label><label>A{i} reads from <input name='a{i}_lo' value='{a['lo']:g}' inputmode='decimal' size='6'></label>"
+        f"<label>to <input name='a{i}_hi' value='{a['hi']:g}' inputmode='decimal' size='6'></label>"
+        f"<label>unit <input name='a{i}_unit' value='{html.escape(a['unit'])}' maxlength='{engine.UNIT_MAX}' size='6'></label></div>"
+        for i, a in enumerate(analog, 1))
     rows = "".join(
         f"<label>P{i} {'(front)' if i <= 4 else '(back)'} <input name='p{i}' value='{html.escape(n)}' maxlength='{engine.NAME_MAX}'></label>"
         for i, n in enumerate(names, 1))
@@ -54,6 +64,11 @@ def setup_section(stack, msg=""):
 <small>Which carrier board the ESP32 is on. The boards with analog inputs have "-ain" in their name and two more
 ports, A1 and A2, read by an ADS1115 module; Home Assistant then gets <i>Analog A1</i> and <i>Analog A2</i> as well.
 Through-hole or SMD, 3.81 or 5.08 mm blocks, box or DIN: those all run the same firmware.</small>
+<p><small><b>Analog inputs</b> (only on a board with them). Choose each input's sensor to match its range jumper on
+the board (J20 for A1, J21 for A2), then what the reading shows at the sensor's lowest and highest signal: a 4-20 mA
+tank level sensor reads from 0 to 100 %, a 0-6 bar pressure sensor from 0 to 6 bar. Changing the sensor type alone
+sets these back to that type's own (0 to 100 %, 0 to 10 V, 0 to 3.3 V).</small></p>
+{analog_rows}
 <p><small>Each probe port's name in Home Assistant and on the board's display. The boiler module's setup picks which
 sensor is which, so these are only names. They take effect when the board is next installed or updated.</small></p>
 <div class="row">{rows}</div>
@@ -87,6 +102,13 @@ def save_names(stack, form):
     d["names"] = [engine.clean_name(form.get(f"p{i}", ""), engine.NAMES[i - 1]) for i in range(1, 9)]
     d["old_chip"] = bool(form.get("old_chip"))
     d["ain"] = form.get("board") == "ain"
+    old = engine.clean_analog(d.get("analog") or [])
+    new = engine.clean_analog([{k: form.get(f"a{i}_{k}", "") for k in ("range", "lo", "hi", "unit")} for i in (1, 2)])
+    for o, n in zip(old, new):
+        # the sensor type changed and the scale was left as it was: the old type's scale would be wrong for it
+        if n["range"] != o["range"] and (n["lo"], n["hi"], n["unit"]) == (o["lo"], o["hi"], o["unit"]):
+            n.update(engine.clean_analog([{"range": n["range"]}])[0])
+    d["analog"] = new
     engine.save(stack, d)
     return Response(setup_msg="board and port names saved" + ("; update the board to use them" if d["installed"] else "") + ".")
 
