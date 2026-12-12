@@ -205,10 +205,14 @@ from above. Flash before closing the box, or over the network.
   by an amount that depends on the printer and filament, so print this first with the case's settings, try your
   screws, and put the size that holds them in the case file: `standoff_hole` and `ear_hole` in the box,
   `screw_pilot` and `screw_cover` in the DIN case. They are now drawn at **2.9 mm in the base** (where a screw bites) and
-  **3.0 mm in the cover** (where it passes through), from a printed plate. For the OLED's M2 posts (1.7),
-  render it with `-D d_from=1.4`.
+  **3.0 mm in the cover** (where it passes through), from a printed plate. 
+- **M2 screw hole test:** `screw-hole-test-m2.stl` is the same plate for the OLED's M2 screws. Its twelve posts are
+  copies of the posts under the cover (4.2 mm across, 3 mm tall, a 4 mm deep hole), with holes drawn from 1.4 to
+  2.5 mm. Try an M2 × 5 screw in each and put the size that holds it in `oled_screw_d` in both case files (now 1.7).
 
 ![The screw hole test plate](images/screw-hole-test.png)
+
+![The M2 screw hole test plate](images/screw-hole-test-m2.png)
 
 ## Rendering
 

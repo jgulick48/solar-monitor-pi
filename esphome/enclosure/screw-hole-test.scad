@@ -8,7 +8,8 @@
 //   box: standoff_hole and ear_hole;  DIN: screw_pilot and screw_cover.
 //
 //   openscad -o screw-hole-test.stl screw-hole-test.scad
-//   openscad -D d_from=1.4 -D d_step=0.1 -o m2-hole-test.stl screw-hole-test.scad     (the OLED's M2 posts are 1.7)
+//
+// screw-hole-test-m2.scad is the same plate for the M2 screws of the OLED's posts.
 
 d_from = 2.4;              // the first hole's diameter
 d_step = 0.1;              // each next hole is this much bigger
@@ -18,6 +19,7 @@ rows = 2;                  // cols x rows holes: 2.4 to 3.5 mm as set here
 /* [The post: as the carrier standoffs in the cases] */
 post_d = 6.5;
 post_h = 5.0;
+hole_depth = 0;            // how deep the hole goes from the post's top; 0: the post's height, down to the floor
 floor_t = 2.0;
 
 /* [The plate] */
@@ -47,7 +49,8 @@ module plate() {
 module post(d) {
     difference() {
         cylinder(d = post_d, h = floor_t + post_h);
-        translate([0, 0, floor_t]) cylinder(d = d, h = post_h + 1);
+        depth = hole_depth > 0 ? hole_depth : post_h;
+        translate([0, 0, floor_t + post_h - depth]) cylinder(d = d, h = depth + 1);
     }
 }
 
