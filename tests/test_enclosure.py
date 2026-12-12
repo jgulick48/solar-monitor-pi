@@ -246,5 +246,23 @@ class TestScrewHoleTest(unittest.TestCase):
             self.assertGreaterEqual(last, 3.4)                               # up to an M3 clearance hole
 
 
+class TestOledMount(unittest.TestCase):
+    """The OLED module in both cases: the right way up for the lettering, on posts that hold an M2 x 5 screw."""
+
+    def test_window_is_toward_the_pin_edge(self):
+        # +y is the module's pin edge and the top of the top's lettering; the lit area is in the glass's top half
+        self.assertGreater(scad("oled_view_dy"), 0)
+        self.assertGreater(din("oled_view_dy"), 0)
+
+    def test_posts_hold_the_board_tight_and_the_screw(self):
+        for get in (scad, din):
+            self.assertGreater(get("oled_post_h"), get("oled_glass_h"))          # the board seats before the glass
+            depth = get("oled_post_h") + get("top_t") - get("oled_skin")
+            self.assertGreaterEqual(depth, 5 - 1.6 + 0.4)                        # M2 x 5 through a 1.6 mm board
+            self.assertGreaterEqual(get("oled_skin"), 0.8)                       # nothing shows on the outside
+            wall_in = (get("oled_post_d") - get("oled_screw_d")) / 2
+            self.assertGreaterEqual(wall_in + get("oled_post_out"), 2.0)         # the thick side
+
+
 if __name__ == "__main__":
     unittest.main()
