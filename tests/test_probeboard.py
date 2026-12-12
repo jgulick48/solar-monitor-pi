@@ -323,7 +323,6 @@ class ProbeBoard(unittest.TestCase):
         page = mod.setup_section(self.stack)
         self.assertIn("name='a1_full' value='80'", page)
         self.assertIn("name='a1_size' value='1500'", page)
-        self.assertNotIn("changed since", page)                                             # no update of the board needed
         row = mod.checks(self.stack, self.events(analog_a1=62.0, analog_a2=-24.9))[3]
         self.assertEqual(row["text"], "A1 (Water tank) 62.0 %: 1,162 of 1,500 gal left (78 % full). A2 has nothing connected.")
         over = mod.checks(self.stack, self.events(analog_a1=91.0, analog_a2=-24.9))[3]
@@ -351,6 +350,45 @@ class ProbeBoard(unittest.TestCase):
         self.assertIn("and then holds (litres)", mod.setup_section(self.stack))
         row = mod.checks(self.stack, self.events(analog_a1=0.8, analog_a2=-24.9))[3]
         self.assertIn("A1 (Cistern) 0.8 m: 2,500 of 5,000 L left (50 % full)", row["text"])
+
+    def test_tank_sensors_for_home_assistant(self):
+        """A tank's level and volume are worked out on the board, so Home Assistant gets them and the box keeps them."""
+        ma = {"range": "ma", "lo": 0.0, "hi": 100.0, "unit": "%"}
+        tanks = [{"name": "Water tank", "full": 80, "size": 1500, "vol": "gal"}, {"full": 8}]
+        self.assertEqual(probeboard.tank_sensors([ma, {"range": "10v"}], tanks), [(1, "level"), (1, "volume"), (2, "level")])
+        self.assertEqual(probeboard.tank_yaml([ma, ma], []), "")
+        wd = probeboard.write_build_files(self.stack, list(probeboard.NAMES), ain=True, analog=[ma, {"range": "10v"}],
+                                          tanks=tanks)
+        box = yaml.safe_load(open(os.path.join(wd, "box.yaml")).read().replace("!include", "include"))
+        level, volume, level2 = box["sensor"]
+        self.assertEqual((level["name"], level["id"], level["unit_of_measurement"]), ("Analog A1 level", "analog_a1_level", "%"))
+        self.assertIn("id(analog_a1).state", level["lambda"])
+        self.assertIn("(v - 0.0f) / (80.0f - 0.0f) * 100.0f", level["lambda"])
+        self.assertIn("< -0.05f) return NAN;", level["lambda"])                 # an open 4-20 mA loop: no value
+        self.assertNotIn("-0.05f", level2["lambda"])                            # a voltage input has no such floor
+        self.assertEqual((volume["name"], volume["unit_of_measurement"], volume["device_class"]),
+                         ("Analog A1 volume", "gal", "volume_storage"))
+        self.assertIn("p * 1500.0f / 100.0f", volume["lambda"])
+        # the readings they are made from have those ids in the package
+        ain = yaml.safe_load(open(os.path.join(wd, probeboard.AIN_YAML)))
+        self.assertEqual([x["id"] for x in ain["sensor"]], ["analog_a1", "analog_a2"])
+        # a standard board gets none of it
+        wd = probeboard.write_build_files(self.stack, list(probeboard.NAMES), analog=[ma, ma], tanks=tanks)
+        self.assertNotIn("sensor:", open(os.path.join(wd, "box.yaml")).read())
+
+        # the box's history: what the board was built with, once it is installed
+        self.assertEqual(probeboard.ha_entities(self.stack), [])
+        self.installed(ain=True, built_ain=True, built_analog=[ma, ma], built_tanks=tanks[:1], tanks=tanks[:1])
+        self.assertEqual(probeboard.ha_entities(self.stack),
+                         ["sensor.boiler_probes_analog_a1", "sensor.boiler_probes_analog_a2",
+                          "sensor.boiler_probes_analog_a1_level", "sensor.boiler_probes_analog_a1_volume"])
+        self.assertEqual(mod.MODULE.ha_entities, probeboard.ha_entities)
+        # a changed tank makes an update due (Home Assistant's values come from the board); a new label doesn't
+        self.assertNotIn("changed since", mod.setup_section(self.stack))
+        mod.save_names(self.stack, {"board": "ain", "a1_name": "Cistern", "a1_full": "80", "a1_size": "1500"})
+        self.assertNotIn("changed since", mod.setup_section(self.stack))
+        mod.save_names(self.stack, {"board": "ain", "a1_name": "Cistern", "a1_full": "80", "a1_size": "2000"})
+        self.assertIn("changed since", mod.setup_section(self.stack))
 
     def test_events(self):
         got = probeboard.live(self.events())

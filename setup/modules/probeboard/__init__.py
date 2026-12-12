@@ -25,7 +25,9 @@ def setup_section(stack, msg=""):
     pending = d["installed"] and d["built_names"] and d["built_names"] != names
     analog = engine.clean_analog(d.get("analog") or [])
     board_pending = d["installed"] and (bool(d.get("ain")) != bool(d.get("built_ain"))
-                                        or bool(d.get("ain")) and analog != engine.clean_analog(d.get("built_analog") or []))
+                                        or bool(d.get("ain")) and analog != engine.clean_analog(d.get("built_analog") or [])
+                                        or bool(d.get("ain")) and engine.tank_yaml(analog, d.get("tanks") or [])
+                                        != engine.tank_yaml(d.get("built_analog") or [], d.get("built_tanks") or []))
     state = (f"<p>Firmware installed {_when(d['installed'])}"
              + (" &middot; in Home Assistant" if d["ha_added"] else "") + "."
              + (" <b>The port names changed since: update the board to use them.</b>" if pending else "")
@@ -78,10 +80,11 @@ the board (J20 for A1, J21 for A2), then what the reading shows at the sensor's 
 tank level sensor reads from 0 to 100 %, a 0-6 bar pressure sensor from 0 to 6 bar. Changing the sensor type alone
 sets these back to that type's own (0 to 100 %, 0 to 10 V, 0 to 3.3 V).</small></p>
 {analog_rows}
-<p><small><b>Tank level</b> (for the <a href="/check">check-up page</a>; no update of the board needed). For an input
-with a level sensor: what it measures, what the input reads when the tank is full (in the unit above: 85 if it reads
-85 % when full, 1.7 if it reads 1.7 m), and how much the tank then holds. The check-up page then shows how full the
-tank is and how much is left. Leave these empty for anything else.</small></p>
+<p><small><b>Tank level.</b> For an input with a level sensor: what it measures, what the input reads when the tank is
+full (in the unit above: 85 if it reads 85 % when full, 1.7 if it reads 1.7 m), and how much the tank then holds. The
+<a href="/check">check-up page</a> then shows how full the tank is and how much is left, straight away. After the
+board is next updated, Home Assistant gets them too, as <i>Analog A1 level</i> (%) and <i>Analog A1 volume</i>, and
+the box keeps their history. Leave these empty for anything else.</small></p>
 {tank_rows}
 <p><small>Each probe port's name in Home Assistant and on the board's display. The boiler module's setup picks which
 sensor is which, so these are only names. They take effect when the board is next installed or updated.</small></p>
@@ -239,5 +242,6 @@ MODULE = Module(
             ("POST", "/probeboard/ha"): add_ha, ("GET", "/probeboard/job"): job_status,
             ("POST", "/probeboard/forget"): forget},
     checks=checks,
+    ha_entities=engine.ha_entities,     # the analog readings and tank sensors: kept in the box's history
     every={300: engine.remember},       # which ports have a probe, so one that goes missing is noticed
 )
