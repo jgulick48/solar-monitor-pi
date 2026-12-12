@@ -154,7 +154,7 @@ Render it like the box, with `boiler-probes-din.scad` and `PART` set to `base`, 
 | `sock_h` | 11 mm | ESP board bottom above the carrier: the female headers' height plus the male headers' spacer |
 | `oled_pcb`, `oled_holes` | 27.3 × 27.8, 23.3 × 23.8 mm | The OLED module's board and M2 hole spacing (these modules vary) |
 | `oled_view_dy`, `oled_glass_h`, `oled_depth` | +1.5, 1.8, 6 mm | The display's offset from the module's centre (toward the pin edge), its glass height, and the module's depth with its wires |
-| `oled_post_h`, `oled_post_d`, `oled_post_out`, `oled_screw_d` | 3, 4.2, 1.2, 1.7 mm | The OLED's posts: height, width, extra thickness on the outer side, and screw hole |
+| `oled_post_h`, `oled_post_d`, `oled_post_out`, `oled_screw_d` | 3, 4.2, 1.2, 1.9 mm | The OLED's posts: height, width, extra thickness on the outer side, and screw hole |
 
 ## Analog option (box)
 
@@ -208,7 +208,7 @@ from above. Flash before closing the box, or over the network.
   **3.0 mm in the cover** (where it passes through), from a printed plate. 
 - **M2 screw hole test:** `screw-hole-test-m2.stl` is the same plate for the OLED's M2 screws. Its twelve posts are
   copies of the posts under the cover (4.2 mm across, 3 mm tall, a 4 mm deep hole), with holes drawn from 1.4 to
-  2.5 mm. Try an M2 × 5 screw in each and put the size that holds it in `oled_screw_d` in both case files (now 1.7).
+  2.5 mm. Try an M2 × 5 screw in each and put the size that holds it in `oled_screw_d` in both case files (now **1.9**, from a printed plate).
 
 ![The screw hole test plate](images/screw-hole-test.png)
 

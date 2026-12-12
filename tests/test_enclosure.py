@@ -289,6 +289,8 @@ class TestOledMount(unittest.TestCase):
             self.assertGreaterEqual(get("oled_skin"), 0.8)                       # nothing shows on the outside
             wall_in = (get("oled_post_d") - get("oled_screw_d")) / 2
             self.assertGreaterEqual(wall_in + get("oled_post_out"), 2.0)         # the thick side
+            self.assertEqual(get("oled_screw_d"), 1.9)                           # found with the M2 test plate
+            self.assertGreaterEqual(wall_in, 1.0)                                # and the thin side still has a wall
 
 
 if __name__ == "__main__":
