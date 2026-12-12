@@ -254,6 +254,25 @@ class TestScrewHoleTest(unittest.TestCase):
         self.assertGreater(scad("ear_head_d"), 5.6 + 1)                 # an M3 pan head still has its bore
 
 
+    def test_m2_plate_has_the_oled_posts(self):
+        """screw-hole-test-m2.scad: the same plate with the OLED's posts, and holes either side of the size in use."""
+        with open(os.path.join(ROOT, "enclosure", "screw-hole-test-m2.scad")) as f:
+            m2 = f.read()
+        self.assertIn("include <screw-hole-test.scad>", m2)
+
+        def val(name):
+            return float(re.search(r"^%s\s*=\s*([0-9.]+)\s*;" % name, m2, re.M).group(1))
+        for get in (scad, din):
+            self.assertEqual(val("post_d"), get("oled_post_d"))
+            self.assertEqual(val("post_h"), get("oled_post_h"))
+            self.assertEqual(val("hole_depth"), get("oled_post_h") + get("top_t") - get("oled_skin"))
+            last = val("d_from") + (self.val("cols") * self.val("rows") - 1) * self.val("d_step")
+            self.assertTrue(val("d_from") < get("oled_screw_d") < last)
+            self.assertGreaterEqual(last, 2.4)                               # up to an M2 clearance hole
+        self.assertEqual(self.val("hole_depth"), 0)                          # the M3 plate: holes down to the floor
+        self.assertLess(val("hole_depth"), val("post_h") + self.val("floor_t"))     # a blind hole
+
+
 class TestOledMount(unittest.TestCase):
     """The OLED module in both cases: the right way up for the lettering, on posts that hold an M2 x 5 screw."""
 
