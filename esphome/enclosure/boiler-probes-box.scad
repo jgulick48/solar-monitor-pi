@@ -139,7 +139,9 @@ ear_w = 10.0;              // along the wall
 ear_p = 8.0;               // out from the wall
 ear_t = [6.0, 4.0];        // thickness: base ear (the screw bites into it), cover ear
 ear_x = 6.0;               // ear centres from each end (clear of the RESET and BOOT labels)
-ear_hole = [2.5, 3.4];     // base pilot, cover clearance
+ear_hole = [2.9, 3.0];     // as drawn: base (the screw bites into it), cover (it passes through). Found with
+                           // screw-hole-test.scad on a printed plate; printed holes come out smaller than drawn
+standoff_hole = 2.9;       // the carrier standoffs' hole, as drawn
 ear_head_d = 7.0;          // bore in the cover ear's gusset, for the screw head and driver
 
 /* [Screw tabs] */
@@ -230,7 +232,7 @@ module shell() {
             // carrier standoffs, M3 self-tapping
             for (h = car_holes_e) translate([car_x0 + h[0], car_y0 + h[1], floor_t - 0.01]) difference() {
                 cylinder(d = 6.5, h = car_under + 0.01);
-                cylinder(d = 2.6, h = car_under + 1);
+                cylinder(d = standoff_hole, h = car_under + 1);
             }
             // the ledge under the front right corner: the carrier rests on it (no screw), level with the standoffs
             if (ledge) translate([car_x0 + car_le - ledge_in, wall - 0.01, floor_t - 0.01])

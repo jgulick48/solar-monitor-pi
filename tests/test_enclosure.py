@@ -235,15 +235,23 @@ class TestScrewHoleTest(unittest.TestCase):
         for case in ("boiler-probes-box.scad", "boiler-probes-din.scad"):
             with open(os.path.join(ROOT, "enclosure", case)) as f:
                 src = f.read()
-            m = re.search(r"cylinder\(d = ([0-9.]+), h = car_under \+ 0\.01\);\s*cylinder\(d = ([0-9.]+),", src)
+            m = re.search(r"cylinder\(d = ([0-9.]+), h = car_under \+ 0\.01\);\s*cylinder\(d = (\w+),", src)
             self.assertIsNotNone(m, case)
+            hole = float(re.search(r"^%s = ([0-9.]+);" % m.group(2), src, re.M).group(1))
             self.assertEqual(float(m.group(1)), self.val("post_d"), case)
             self.assertEqual(float(re.search(r"^car_under = ([0-9.]+)", src, re.M).group(1)), self.val("post_h"))
             self.assertEqual(float(re.search(r"^floor_t = ([0-9.]+)", src, re.M).group(1)), self.val("floor_t"))
             first = self.val("d_from")
             last = first + (self.val("cols") * self.val("rows") - 1) * self.val("d_step")
-            self.assertTrue(first < float(m.group(2)) < last, case)          # the size in use, with room either side
+            self.assertTrue(first < hole < last, case)                       # the size in use, with room either side
             self.assertGreaterEqual(last, 3.4)                               # up to an M3 clearance hole
+
+    def test_sizes_found_with_the_plate(self):
+        """As drawn, from a printed plate: 2.9 mm where an M3 screw bites (the base), 3.0 where it passes (the cover)."""
+        self.assertEqual(scad("standoff_hole"), 2.9)
+        self.assertEqual(scad("ear_hole"), [2.9, 3.0])
+        self.assertEqual((din("screw_pilot"), din("screw_cover")), (2.9, 3.0))
+        self.assertGreater(scad("ear_head_d"), 5.6 + 1)                 # an M3 pan head still has its bore
 
 
 class TestOledMount(unittest.TestCase):

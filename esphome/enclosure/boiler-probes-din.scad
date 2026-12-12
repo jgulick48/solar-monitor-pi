@@ -131,8 +131,11 @@ corner_r = 2.0;
 vent = true;
 
 /* [Cover screws: M3 x 12 self-tapping, from the front] */
-screw_pilot = 2.6;
-screw_clear = 3.4;
+screw_pilot = 2.9;         // as drawn, where a screw bites: the base's pillars and standoffs, the hooks, the latch's
+                           // anchor and guide. Found with screw-hole-test.scad on a printed plate; printed holes
+                           // come out smaller than drawn
+screw_cover = 3.0;         // as drawn, where the cover's screws pass through the cover
+screw_clear = 3.4;         // where the hooks' and latch's screws pass through the floor and the guide's plate
 screw_head_d = 6.2;        // bore for the head and the driver
 screw_seat = 4.0;          // cover material under the head
 
@@ -278,7 +281,7 @@ module shell() {
             }
             for (h = use_holes) translate([bx(h[0]), by(h[1]), floor_t - 0.01]) difference() {
                 cylinder(d = 6.5, h = car_under + 0.01);
-                cylinder(d = 2.6, h = car_under + 1);
+                cylinder(d = screw_pilot, h = car_under + 1);
             }
             // the ledge under the bottom right corner: the carrier rests on it (no screw), level with the standoffs
             if (ledge) translate([bx(car_len - ledge_len), wall - 0.01, floor_t - 0.01])
@@ -296,7 +299,7 @@ module shell() {
         // cover screws: pilot in the base pillar, clearance and a bore for the head in the cover's
         for (c = use_screws) translate([bx(c[0]), by(c[1]), 0]) {
             translate([0, 0, split - 12]) cylinder(d = screw_pilot, h = 12.01);
-            translate([0, 0, split - 0.01]) cylinder(d = screw_clear, h = screw_seat + 0.02);
+            translate([0, 0, split - 0.01]) cylinder(d = screw_cover, h = screw_seat + 0.02);
             translate([0, 0, split + screw_seat]) cylinder(d = screw_head_d, h = out_h);
         }
         // hook and latch screws, through the floor from inside (heads under the carrier)

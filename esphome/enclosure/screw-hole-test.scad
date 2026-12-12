@@ -5,7 +5,7 @@
 // tall, on a 2 mm floor, with a blind hole from the top. The number in front of a post is its hole's diameter as
 // drawn; printed holes come out smaller than drawn, which is what this finds. Print it flat, as the base prints, with
 // the settings you use for the case. Try the screw in each post, then set the size that holds it in the case files:
-//   box: the standoffs' hole (2.6 in shell()) and ear_hole[0];  DIN: the standoffs' hole and screw_pilot.
+//   box: standoff_hole and ear_hole;  DIN: screw_pilot and screw_cover.
 //
 //   openscad -o screw-hole-test.stl screw-hole-test.scad
 //   openscad -D d_from=1.4 -D d_step=0.1 -o m2-hole-test.stl screw-hole-test.scad     (the OLED's M2 posts are 1.7)
