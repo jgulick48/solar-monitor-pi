@@ -33,6 +33,7 @@ sensor:
     multiplexer: A0_GND
     gain: 4.096                 # full scale 4.096 V; the input itself must stay under 3.6 V
     name: Analog A1
+    id: analog_a1
     update_interval: 10s
     unit_of_measurement: "${a1_unit}"
     accuracy_decimals: 1
@@ -47,6 +48,7 @@ sensor:
     multiplexer: A1_GND
     gain: 4.096                 # full scale 4.096 V; the input itself must stay under 3.6 V
     name: Analog A2
+    id: analog_a2
     update_interval: 10s
     unit_of_measurement: "${a2_unit}"
     accuracy_decimals: 1

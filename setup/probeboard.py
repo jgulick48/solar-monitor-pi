@@ -47,7 +47,8 @@ NAME_MAX = 24
 DEFAULTS = {"names": list(NAMES), "built_names": [], "installed": 0, "ha_added": False,
             "old_chip": False,             # an ESP32-P4 before revision 3 needs its own build (boiler-probes.yaml)
             "ain": False, "built_ain": False,   # the carrier's "-ain" board: analog inputs A1 and A2 (BOARDS)
-            "analog": [], "built_analog": []}   # A1's and A2's ranges (clean_analog)
+            "analog": [], "built_analog": [],   # A1's and A2's ranges (clean_analog)
+            "tanks": [], "built_tanks": []}     # what A1 and A2 measure: a tank's level and volume (clean_tanks)
 AIN_YAML = "boiler-probes-ain.yaml"         # the analog inputs' package, beside boiler-probes.yaml
 # which carrier board: the firmware differs only by the analog inputs (through-hole or SMD, the terminal pitch and
 # the box or DIN shape all run the same build)
@@ -116,6 +117,97 @@ def clean_analog(items):
     return out
 
 
+def clean_tanks(items, vol_unit="gal"):
+    """What A1 and A2 measure, for the check-up page: [{"name", "full", "size", "vol"}, ...]. name is a label ("Water
+    tank"); full is the reading (in the input's own unit) when the tank is full and size is what the tank then holds,
+    in vol ("gal" or "L", the site's units when it was saved). None for full or size: no volume is worked out."""
+    out = []
+    for i in range(2):
+        it = items[i] if i < len(items) and isinstance(items[i], dict) else {}
+        full, size = _number(it.get("full")), _number(it.get("size"))
+        vol = it.get("vol") if it.get("vol") in ("gal", "L") else vol_unit
+        out.append({"name": clean_name(it.get("name"), ""), "full": full,
+                    "size": size if size is not None and size > 0 else None, "vol": vol})
+    return out
+
+
+def analog_readings(stack, readings):
+    """[{"port": "A1", "name", "value", "unit", "low": no loop current, "used": it has a name or a "full" reading,
+    "pct": % full, "left", "size", "vol"}] from
+    live()'s readings, for a board built with the analog inputs ([] otherwise). value is None when the ADS1115
+    gives nothing. With a "full" reading set, pct is how full the tank is (0 to 100, from the scale's low end to
+    "full"); with its size as well, left is what it holds now."""
+    d = settings(stack)
+    if not d.get("built_ain"):
+        return []
+    analog = clean_analog(d.get("built_analog") or [])
+    out = []
+    for i, (a, t) in enumerate(zip(analog, clean_tanks(d.get("tanks") or [])), 1):
+        v = readings.get(("sensor", f"analog_a{i}"))
+        r = {"port": f"A{i}", "name": t["name"], "value": v, "unit": a["unit"], "low": False, "pct": None,
+             "left": None, "size": t["size"], "vol": t["vol"], "used": bool(t["name"] or t["full"] is not None)}
+        if v is not None:
+            # a 4-20 mA sensor never gives less than 4 mA: well under the scale's low end, the loop is open
+            r["low"] = a["range"] == "ma" and (v - a["lo"]) / (a["hi"] - a["lo"]) < -0.05
+            if t["full"] is not None and t["full"] != a["lo"] and not r["low"]:
+                r["pct"] = max(0.0, min(100.0, (v - a["lo"]) / (t["full"] - a["lo"]) * 100))
+                if t["size"] is not None:
+                    r["left"] = t["size"] * r["pct"] / 100
+        out.append(r)
+    return out
+
+
+def tank_sensors(analog, tanks):
+    """[(input 1 or 2, "level" or "volume")]: the tank sensors the firmware gets for these settings. An input with a
+    "full" reading gets a level (% full); with the tank's size as well, a volume."""
+    out = []
+    for i, (a, t) in enumerate(zip(clean_analog(list(analog)), clean_tanks(list(tanks))), 1):
+        if t["full"] is not None and t["full"] != a["lo"]:
+            out.append((i, "level"))
+            if t["size"] is not None:
+                out.append((i, "volume"))
+    return out
+
+
+def tank_yaml(analog, tanks):
+    """The tank sensors as ESPHome YAML (a "sensor:" list for box.yaml; "" for none): "Analog A1 level", how full
+    the tank is in %, and "Analog A1 volume", what it holds now. Worked out on the board from the input's reading
+    (boiler-probes-ain.yaml's analog_a1 / analog_a2), as analog_readings() does for the check-up page: from the
+    scale's low end to the "full" reading, never under 0 or over 100 %, and no value while a 4-20 mA loop is open."""
+    analog, tanks = clean_analog(list(analog)), clean_tanks(list(tanks))
+    f = lambda x: f"{float(x)!r}f"      # noqa: E731  a C++ float literal
+    out = ""
+    for i, kind in tank_sensors(analog, tanks):
+        a, t = analog[i - 1], tanks[i - 1]
+        if kind == "level":
+            open_loop = (f"      if ((v - {f(a['lo'])}) / ({f(a['hi'])} - {f(a['lo'])}) < -0.05f) return NAN;\n"
+                         if a["range"] == "ma" else "")
+            out += (f"  - platform: template\n    name: Analog A{i} level\n    id: analog_a{i}_level\n"
+                    "    unit_of_measurement: \"%\"\n    state_class: measurement\n    accuracy_decimals: 0\n"
+                    "    update_interval: 10s\n    lambda: |-\n"
+                    f"      float v = id(analog_a{i}).state;\n      if (isnan(v)) return NAN;\n{open_loop}"
+                    f"      float p = (v - {f(a['lo'])}) / ({f(t['full'])} - {f(a['lo'])}) * 100.0f;\n"
+                    "      return p < 0.0f ? 0.0f : (p > 100.0f ? 100.0f : p);\n")
+        else:
+            out += (f"  - platform: template\n    name: Analog A{i} volume\n    id: analog_a{i}_volume\n"
+                    f"    unit_of_measurement: \"{t['vol']}\"\n    device_class: volume_storage\n"
+                    "    state_class: measurement\n    accuracy_decimals: 0\n    update_interval: 10s\n    lambda: |-\n"
+                    f"      float p = id(analog_a{i}_level).state;\n      if (isnan(p)) return NAN;\n"
+                    f"      return p * {f(t['size'])} / 100.0f;\n")
+    return "sensor:\n" + out if out else ""
+
+
+def ha_entities(stack):
+    """The analog inputs' Home Assistant entities, as the board was last built: the two readings and each tank's
+    level and volume. The box keeps these in its history (hastates: VictoriaMetrics' ha_state)."""
+    d = settings(stack)
+    if not (d["installed"] and d.get("built_ain")):
+        return []
+    eid = "sensor." + _norm(DEVICE) + "_analog_a"
+    return ([f"{eid}{i}" for i in (1, 2)]
+            + [f"{eid}{i}_{kind}" for i, kind in tank_sensors(d.get("built_analog") or [], d.get("built_tanks") or [])])
+
+
 def analog_subs(analog):
     """The analog package's substitutions (boiler-probes-ain.yaml) for clean_analog()'s settings."""
     subs = {}
@@ -143,7 +235,7 @@ def workdir(stack):
     return os.path.join(stack, "state", "esphome")
 
 
-def write_build_files(stack, names, old_chip=False, ain=False, analog=()):
+def write_build_files(stack, names, old_chip=False, ain=False, analog=(), tanks=()):
     """state/esphome/: boiler-probes.yaml and the analog inputs' package (copied), secrets.yaml (this box's) and
     box.yaml (the port names, and the analog package with its inputs' ranges for an "-ain" board)."""
     wd = workdir(stack)
@@ -161,7 +253,7 @@ def write_build_files(stack, names, old_chip=False, ain=False, analog=()):
     ss.write_if_changed(os.path.join(wd, "box.yaml"),
                         "# Written by the solar monitor (the probe board's port names); edits are overwritten.\n"
                         f"substitutions:\n{subs}\npackages:\n  board: !include boiler-probes.yaml\n"
-                        + (f"  ain: !include {AIN_YAML}\n" if ain else ""), 0o600)
+                        + (f"  ain: !include {AIN_YAML}\n\n{tank_yaml(analog, tanks)}" if ain else ""), 0o600)
     return wd
 
 
@@ -258,7 +350,8 @@ def run_job(stack, kind):
     try:
         ain = bool(d.get("ain"))
         analog = clean_analog(d.get("analog") or [])
-        wd = write_build_files(stack, names, bool(d.get("old_chip")), ain, analog)
+        tanks = clean_tanks(d.get("tanks") or [])
+        wd = write_build_files(stack, names, bool(d.get("old_chip")), ain, analog, tanks)
         if subprocess.run(DOCKER + ["image", "inspect", IMAGE], capture_output=True).returncode != 0:
             _job(stack, step="Getting ESPHome (the first time only: about 1.5 GB)")
             if _run_logged(stack, DOCKER + ["pull", IMAGE], log, 3600) != 0:
@@ -280,12 +373,15 @@ def run_job(stack, kind):
                                    "Hold BOOT, press and release RESET, then release BOOT, and install again")
             raise RuntimeError("the build or the install failed (the log above says why)")
         d = settings(stack)
-        d.update(installed=int(time.time()), built_names=names, built_ain=ain, built_analog=analog)
+        d.update(installed=int(time.time()), built_names=names, built_ain=ain, built_analog=analog, built_tanks=tanks)
         save(stack, d)
         msgs = ["installed over USB" if kind == "usb" else "updated over the network"]
         if not d["ha_added"]:
             _job(stack, step="Adding it to Home Assistant")
             msgs += add_to_ha(stack)
+        import hastates
+        if hastates.apply(stack):       # the analog entities the box keeps a history of changed with this build
+            msgs.append("Home Assistant is restarting to send the box the analog readings")
         _job(stack, status="ok", step="Done", ended=int(time.time()), message="; ".join(msgs) + ".")
     except (RuntimeError, OSError, subprocess.SubprocessError) as e:
         _job(stack, status="error", ended=int(time.time()), message=f"Failed: {e}.")

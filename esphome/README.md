@@ -109,6 +109,18 @@ take effect when the board is next installed or updated. Both sensors show up in
 probes. They are not on the OLED. (Building by hand, the same values are the `a1_...` and `a2_...` substitutions at the
 top of `boiler-probes-ain.yaml`.)
 
+**Check-up page and tank level.** The box's check-up page shows both inputs' readings, straight from the board. For a
+level sensor, the setup page's *Tank level* fields take what the input measures, what it reads when the tank is full
+and how much the tank then holds (gallons or litres, by the site's units); the check-up page then also shows how full
+the tank is and how much is left: *A1 (Water tank) 62.0 %: 1,162 of 1,500 gal left (78 % full)*, straight away.
+
+**Home Assistant and the box's history.** After the board is next updated, it works the same two values out itself
+and Home Assistant gets them as *Analog A1 level* (% full) and *Analog A1 volume* (gallons or litres), beside the plain
+*Analog A1* reading. The box keeps all of them in its history (VictoriaMetrics:
+`ha_state{entity_id="sensor.boiler_probes_analog_a1_volume"}`), and the *Water* module can use the level or the volume
+as its tank sensor. Changing the "full" reading or the tank's size later needs another update of the board for these. An input with a name or a "full" reading that gets no loop current (a 4-20 mA sensor never gives less
+than 4 mA) is reported, with what to check; one without is shown as not connected.
+
 - **Sensor cables:** a 4-20 mA sensor can sit at the end of a long cable (Cat 6 works: one pair, + and return), because
   the signal is a current. Outdoors, use cable made for it. The carrier's surge diodes (D1 to D3) take what the cable
   picks up from lightning nearby; for a long buried or overhead run, add a 4-20 mA surge protector with an earth

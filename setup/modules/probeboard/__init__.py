@@ -25,7 +25,9 @@ def setup_section(stack, msg=""):
     pending = d["installed"] and d["built_names"] and d["built_names"] != names
     analog = engine.clean_analog(d.get("analog") or [])
     board_pending = d["installed"] and (bool(d.get("ain")) != bool(d.get("built_ain"))
-                                        or bool(d.get("ain")) and analog != engine.clean_analog(d.get("built_analog") or []))
+                                        or bool(d.get("ain")) and analog != engine.clean_analog(d.get("built_analog") or [])
+                                        or bool(d.get("ain")) and engine.tank_yaml(analog, d.get("tanks") or [])
+                                        != engine.tank_yaml(d.get("built_analog") or [], d.get("built_tanks") or []))
     state = (f"<p>Firmware installed {_when(d['installed'])}"
              + (" &middot; in Home Assistant" if d["ha_added"] else "") + "."
              + (" <b>The port names changed since: update the board to use them.</b>" if pending else "")
@@ -45,6 +47,15 @@ def setup_section(stack, msg=""):
         f"<label>to <input name='a{i}_hi' value='{a['hi']:g}' inputmode='decimal' size='6'></label>"
         f"<label>unit <input name='a{i}_unit' value='{html.escape(a['unit'])}' maxlength='{engine.UNIT_MAX}' size='6'></label></div>"
         for i, a in enumerate(analog, 1))
+    us = ss.load_json(f"{stack}/state/site.json", {}).get("units", "us_customary") == "us_customary"
+    num = lambda v: "" if v is None else f"{v:g}"
+    tank_rows = "".join(
+        f"<div class='row'><label>A{i} measures <input name='a{i}_name' value='{html.escape(t['name'])}' "
+        f"maxlength='{engine.NAME_MAX}' placeholder='Water tank'></label>"
+        f"<label>A{i} reads this when full <input name='a{i}_full' value='{num(t['full'])}' inputmode='decimal' size='6'></label>"
+        f"<label>and then holds ({'gallons' if t['vol'] == 'gal' else 'litres'}) <input name='a{i}_size' value='{num(t['size'])}' "
+        f"inputmode='decimal' size='7'></label></div>"
+        for i, t in enumerate(engine.clean_tanks(d.get("tanks") or [], "gal" if us else "L"), 1))
     rows = "".join(
         f"<label>P{i} {'(front)' if i <= 4 else '(back)'} <input name='p{i}' value='{html.escape(n)}' maxlength='{engine.NAME_MAX}'></label>"
         for i, n in enumerate(names, 1))
@@ -69,6 +80,12 @@ the board (J20 for A1, J21 for A2), then what the reading shows at the sensor's 
 tank level sensor reads from 0 to 100 %, a 0-6 bar pressure sensor from 0 to 6 bar. Changing the sensor type alone
 sets these back to that type's own (0 to 100 %, 0 to 10 V, 0 to 3.3 V).</small></p>
 {analog_rows}
+<p><small><b>Tank level.</b> For an input with a level sensor: what it measures, what the input reads when the tank is
+full (in the unit above: 85 if it reads 85 % when full, 1.7 if it reads 1.7 m), and how much the tank then holds. The
+<a href="/check">check-up page</a> then shows how full the tank is and how much is left, straight away. After the
+board is next updated, Home Assistant gets them too, as <i>Analog A1 level</i> (%) and <i>Analog A1 volume</i>, and
+the box keeps their history. Leave these empty for anything else.</small></p>
+{tank_rows}
 <p><small>Each probe port's name in Home Assistant and on the board's display. The boiler module's setup picks which
 sensor is which, so these are only names. They take effect when the board is next installed or updated.</small></p>
 <div class="row">{rows}</div>
@@ -109,6 +126,10 @@ def save_names(stack, form):
         if n["range"] != o["range"] and (n["lo"], n["hi"], n["unit"]) == (o["lo"], o["hi"], o["unit"]):
             n.update(engine.clean_analog([{"range": n["range"]}])[0])
     d["analog"] = new
+    us = ss.load_json(f"{stack}/state/site.json", {}).get("units", "us_customary") == "us_customary"
+    was = engine.clean_tanks(d.get("tanks") or [], "gal" if us else "L")
+    d["tanks"] = engine.clean_tanks([{"name": form.get(f"a{i}_name", ""), "full": form.get(f"a{i}_full", ""),
+                                      "size": form.get(f"a{i}_size", ""), "vol": was[i - 1]["vol"]} for i in (1, 2)])
     engine.save(stack, d)
     return Response(setup_msg="board and port names saved" + ("; update the board to use them" if d["installed"] else "") + ".")
 
@@ -174,7 +195,36 @@ def checks(stack, fetch=None):
         out.append({"title": "Pump clamps and heat call", "state": "ok", "link": None,
                     "text": "; ".join(parts)[0].upper() + "; ".join(parts)[1:]
                             + ". A clamp that isn't plugged in reads about 0 A, the same as a pump that is off."})
+    out += _analog_checks(engine.analog_readings(stack, got), link)
     return out
+
+
+def _analog_checks(rows, link):
+    """The check-up row for the analog inputs: each reading, and for a tank how full it is and what is left."""
+    if not rows:
+        return []
+    parts, bad = [], False
+    for r in rows:
+        label = r["port"] + (f" ({r['name']})" if r["name"] else "")
+        if r["value"] is None:
+            bad = True
+            parts.append(f"{label} gives no reading: check the ADS1115 module is pushed into its socket")
+        elif r["low"] and not r["used"]:
+            parts.append(f"{label} has nothing connected")
+        elif r["low"]:
+            bad = True
+            parts.append(f"{label} reads {r['value']:.1f} {r['unit']}, under its range: no current flows in the "
+                         "sensor's loop. Check its two wires (+ to 24, - to IN) and the range jumper (on mA); an "
+                         "input with nothing connected reads like this too")
+        else:
+            text = f"{label} {r['value']:.1f} {r['unit']}"
+            if r["left"] is not None:
+                text += f": {r['left']:,.0f} of {r['size']:,.0f} {r['vol']} left ({r['pct']:.0f} % full)"
+            elif r["pct"] is not None:
+                text += f": {r['pct']:.0f} % full"
+            parts.append(text)
+    return [{"title": "Analog inputs", "state": "warn" if bad else "ok", "link": link if bad else None,
+             "text": ". ".join(parts) + "."}]
 
 
 def job_status(stack, form):
@@ -192,5 +242,6 @@ MODULE = Module(
             ("POST", "/probeboard/ha"): add_ha, ("GET", "/probeboard/job"): job_status,
             ("POST", "/probeboard/forget"): forget},
     checks=checks,
+    ha_entities=engine.ha_entities,     # the analog readings and tank sensors: kept in the box's history
     every={300: engine.remember},       # which ports have a probe, so one that goes missing is noticed
 )
