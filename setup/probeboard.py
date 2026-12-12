@@ -45,7 +45,13 @@ NAMES = ["Floor supply", "Floor return", "Boiler supply", "Boiler return", "Hot 
          "Slab far", "Probe P8"]            # boiler-probes.yaml's defaults, P1-P8
 NAME_MAX = 24
 DEFAULTS = {"names": list(NAMES), "built_names": [], "installed": 0, "ha_added": False,
-            "old_chip": False}             # an ESP32-P4 before revision 3 needs its own build (boiler-probes.yaml)
+            "old_chip": False,             # an ESP32-P4 before revision 3 needs its own build (boiler-probes.yaml)
+            "ain": False, "built_ain": False}   # the carrier's "-ain" board: analog inputs A1 and A2 (BOARDS)
+AIN_YAML = "boiler-probes-ain.yaml"         # the analog inputs' package, beside boiler-probes.yaml
+# which carrier board: the firmware differs only by the analog inputs (through-hole or SMD, the terminal pitch and
+# the box or DIN shape all run the same build)
+BOARDS = (("", "Standard: 8 probe ports, HEAT, CT1 and CT2"),
+          ("ain", "With analog inputs (the \"-ain\" boards: A1 and A2 as well)"))
 ROOT = "/"                                  # tests point this at a fake root (for /dev)
 DOCKER = ["docker"]
 _lock = threading.Lock()
@@ -93,18 +99,23 @@ def workdir(stack):
     return os.path.join(stack, "state", "esphome")
 
 
-def write_build_files(stack, names, old_chip=False):
-    """state/esphome/: boiler-probes.yaml (copied), secrets.yaml (this box's) and box.yaml (the port names)."""
+def write_build_files(stack, names, old_chip=False, ain=False):
+    """state/esphome/: boiler-probes.yaml and the analog inputs' package (copied), secrets.yaml (this box's) and
+    box.yaml (the port names, and the analog package for an "-ain" board)."""
     wd = workdir(stack)
     os.makedirs(wd, mode=0o700, exist_ok=True)
-    shutil.copyfile(source_yaml(), os.path.join(wd, "boiler-probes.yaml"))
+    src = source_yaml()
+    shutil.copyfile(src, os.path.join(wd, "boiler-probes.yaml"))
+    if ain:
+        shutil.copyfile(os.path.join(os.path.dirname(src), AIN_YAML), os.path.join(wd, AIN_YAML))
     ss.write_if_changed(os.path.join(wd, "secrets.yaml"),
                         f"api_encryption_key: {json.dumps(api_key(stack))}\nota_password: {json.dumps(ota_password(stack))}\n", 0o600)
     subs = "".join(f"  p{i}_name: {json.dumps(n)}\n" for i, n in enumerate(names, 1))
     subs += f"  old_chip: \"{'true' if old_chip else 'false'}\"\n"
     ss.write_if_changed(os.path.join(wd, "box.yaml"),
                         "# Written by the solar monitor (the probe board's port names); edits are overwritten.\n"
-                        f"substitutions:\n{subs}\npackages:\n  board: !include boiler-probes.yaml\n", 0o600)
+                        f"substitutions:\n{subs}\npackages:\n  board: !include boiler-probes.yaml\n"
+                        + (f"  ain: !include {AIN_YAML}\n" if ain else ""), 0o600)
     return wd
 
 
@@ -199,7 +210,8 @@ def run_job(stack, kind):
     _job(stack, kind=kind, status="running", started=int(time.time()), ended=0, step="Preparing the build", log=log,
          message="")
     try:
-        wd = write_build_files(stack, names, bool(d.get("old_chip")))
+        ain = bool(d.get("ain"))
+        wd = write_build_files(stack, names, bool(d.get("old_chip")), ain)
         if subprocess.run(DOCKER + ["image", "inspect", IMAGE], capture_output=True).returncode != 0:
             _job(stack, step="Getting ESPHome (the first time only: about 1.5 GB)")
             if _run_logged(stack, DOCKER + ["pull", IMAGE], log, 3600) != 0:
@@ -221,7 +233,7 @@ def run_job(stack, kind):
                                    "Hold BOOT, press and release RESET, then release BOOT, and install again")
             raise RuntimeError("the build or the install failed (the log above says why)")
         d = settings(stack)
-        d.update(installed=int(time.time()), built_names=names)
+        d.update(installed=int(time.time()), built_names=names, built_ain=ain)
         save(stack, d)
         msgs = ["installed over USB" if kind == "usb" else "updated over the network"]
         if not d["ha_added"]:

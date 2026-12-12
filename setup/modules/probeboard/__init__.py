@@ -23,14 +23,18 @@ def setup_section(stack, msg=""):
     j = engine.job(stack)
     busy = j.get("status") == "running"
     pending = d["installed"] and d["built_names"] and d["built_names"] != names
+    board_pending = d["installed"] and bool(d.get("ain")) != bool(d.get("built_ain"))
     state = (f"<p>Firmware installed {_when(d['installed'])}"
              + (" &middot; in Home Assistant" if d["ha_added"] else "") + "."
-             + (" <b>The port names changed since: update the board to use them.</b>" if pending else "") + "</p>"
+             + (" <b>The port names changed since: update the board to use them.</b>" if pending else "")
+             + (" <b>The board type changed since: update the board to use it.</b>" if board_pending else "") + "</p>"
              if d["installed"] else "<p>Not installed yet.</p>")
     usb = (f"<small>ESP32 found on USB: <code>{html.escape(boards[0])}</code>.</small>" if boards else
            "<small>No ESP32 on the box's USB ports. For the first install, plug the board's USB-C into one of the "
            "Pi's USB ports, <b>with its PoE (network) cable unplugged</b>: it isn't isolated, so it takes one or "
            "the other.</small>")
+    board_opts = "".join(f"<option value='{v}'{' selected' if bool(v) == bool(d.get('ain')) else ''}>{html.escape(t)}</option>"
+                         for v, t in engine.BOARDS)
     rows = "".join(
         f"<label>P{i} {'(front)' if i <= 4 else '(back)'} <input name='p{i}' value='{html.escape(n)}' maxlength='{engine.NAME_MAX}'></label>"
         for i, n in enumerate(names, 1))
@@ -45,7 +49,11 @@ def setup_section(stack, msg=""):
     dis = " disabled" if busy else ""
     seen = ("ports with a probe so far: " + ", ".join(f"P{p}" for p in engine.seen(stack))) if engine.seen(stack) else "no port has had a probe yet"
     return f"""<h2 id="probeboard">Boiler probe board</h2>{note}{state}
-<form method="post" action="/probeboard/names"><fieldset><legend>Port names and chip</legend>
+<form method="post" action="/probeboard/names"><fieldset><legend>Board, port names and chip</legend>
+<label>Board <select name="board">{board_opts}</select></label>
+<small>Which carrier board the ESP32 is on. The boards with analog inputs have "-ain" in their name and two more
+ports, A1 and A2, read by an ADS1115 module; Home Assistant then gets <i>Analog A1</i> and <i>Analog A2</i> as well.
+Through-hole or SMD, 3.81 or 5.08 mm blocks, box or DIN: those all run the same firmware.</small>
 <p><small>Each probe port's name in Home Assistant and on the board's display. The boiler module's setup picks which
 sensor is which, so these are only names. They take effect when the board is next installed or updated.</small></p>
 <div class="row">{rows}</div>
@@ -78,8 +86,9 @@ def save_names(stack, form):
     d = engine.settings(stack)
     d["names"] = [engine.clean_name(form.get(f"p{i}", ""), engine.NAMES[i - 1]) for i in range(1, 9)]
     d["old_chip"] = bool(form.get("old_chip"))
+    d["ain"] = form.get("board") == "ain"
     engine.save(stack, d)
-    return Response(setup_msg="port names saved" + ("; update the board to use them" if d["installed"] else "") + ".")
+    return Response(setup_msg="board and port names saved" + ("; update the board to use them" if d["installed"] else "") + ".")
 
 
 def install(stack, form):

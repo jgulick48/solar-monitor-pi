@@ -1,0 +1,42 @@
+# The analog inputs A1 and A2 of the carrier's "-ain" boards: an ADS1115 module in J19 (address 0x48, ADDR on the board
+# is tied to GND), on the I2C bus boiler-probes.yaml sets up. This is a package added to boiler-probes.yaml, not a
+# configuration of its own: the solar monitor adds it when the board "with analog inputs" is chosen on its setup
+# page; building by hand, see the "packages:" lines in boiler-probes.yaml.
+#
+# On a board without the module these two readings stay "unknown" and the log says the ADS1115 didn't answer.
+
+ads1115:
+  - id: ads_hub
+    address: 0x48
+
+sensor:
+  # A0_GND is port A1 and A1_GND is port A2.
+  # What the reading means depends on the board's range jumper (J20 for A1, J21 for A2):
+  #   cap on "mA" (pins 1-2): a 4-20 mA sensor gives 0.6 to 3.0 V; the filter below turns that into 0 to 100 %.
+  #   cap on "10V" (pins 2-3): the reading is the sensor's volts times 2.2 / 6.9. Add "- multiply: 3.136" (6.9 / 2.2)
+  #     to get the sensor's volts (0-10 V), and change the unit to "V".
+  #   no cap: the reading is the sensor's volts (0-3.3 V). Change the unit to match.
+  - platform: ads1115
+    ads1115_id: ads_hub
+    multiplexer: A0_GND
+    gain: 4.096                 # full scale 4.096 V; the input itself must stay under 3.6 V
+    name: Analog A1
+    update_interval: 10s
+    unit_of_measurement: "%"
+    accuracy_decimals: 1
+    filters:
+      - calibrate_linear:
+          - 0.6 -> 0.0         # 4 mA
+          - 3.0 -> 100.0       # 20 mA
+  - platform: ads1115
+    ads1115_id: ads_hub
+    multiplexer: A1_GND
+    gain: 4.096
+    name: Analog A2
+    update_interval: 10s
+    unit_of_measurement: "%"
+    accuracy_decimals: 1
+    filters:
+      - calibrate_linear:
+          - 0.6 -> 0.0
+          - 3.0 -> 100.0

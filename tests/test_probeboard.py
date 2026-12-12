@@ -75,7 +75,7 @@ class ProbeBoard(unittest.TestCase):
         self.assertEqual(probeboard.clean_name("", "Floor supply"), "Floor supply")
         self.assertEqual(len(probeboard.clean_name("x" * 40, "d")), probeboard.NAME_MAX)
         r = mod.save_names(self.stack, {"p1": "Kitchen loop", "p2": "", "p8": 'Out"side'})
-        self.assertIn("port names saved", r.setup_msg)
+        self.assertIn("board and port names saved", r.setup_msg)
         names = probeboard.settings(self.stack)["names"]
         self.assertEqual(names[:2], ["Kitchen loop", "Floor return"])
         self.assertEqual(names[7], "Outside")
@@ -103,6 +103,39 @@ class ProbeBoard(unittest.TestCase):
         self.assertIn('old_chip: "true"', open(os.path.join(wd, "box.yaml")).read())
         self.assertIn("engineering_sample: ${old_chip}", src)
         self.assertNotIn("esp32-p4-evboard", src)                  # that board name forces the build for old chips
+
+    def test_board_with_analog_inputs(self):
+        """The "-ain" board: chosen on the setup page, it adds the analog inputs' package to the build."""
+        page = mod.setup_section(self.stack)
+        self.assertIn("<select name=\"board\">", page)
+        self.assertIn("<option value='' selected>", page)                       # the standard board by default
+        wd = probeboard.write_build_files(self.stack, list(probeboard.NAMES))
+        self.assertNotIn("ain", open(os.path.join(wd, "box.yaml")).read().split("packages:")[1])
+        self.assertFalse(os.path.exists(os.path.join(wd, probeboard.AIN_YAML)))
+
+        mod.save_names(self.stack, {"board": "ain"})
+        self.assertTrue(probeboard.settings(self.stack)["ain"])
+        self.assertIn("<option value='ain' selected>", mod.setup_section(self.stack))
+        wd = probeboard.write_build_files(self.stack, list(probeboard.NAMES), ain=True)
+        box = yaml.safe_load(open(os.path.join(wd, "box.yaml")).read().replace("!include", "include"))
+        self.assertEqual(box["packages"], {"board": "include boiler-probes.yaml", "ain": "include boiler-probes-ain.yaml"})
+        ain = yaml.safe_load(open(os.path.join(wd, probeboard.AIN_YAML)))
+        self.assertEqual(ain["ads1115"], [{"id": "ads_hub", "address": 0x48}])
+        self.assertEqual([(x["name"], x["multiplexer"]) for x in ain["sensor"]],
+                         [("Analog A1", "A0_GND"), ("Analog A2", "A1_GND")])
+        self.assertEqual(set(ain), {"ads1115", "sensor"})                       # a package: nothing the board file has
+        # the board's own file leaves them out, and has the bus they are on
+        src = open(os.path.join(wd, "boiler-probes.yaml")).read()
+        self.assertNotIn("ads1115", src.replace("ADS1115", ""))
+        self.assertIn("i2c:", src)
+
+        # a board installed as one kind and then set to the other is due an update
+        d = probeboard.settings(self.stack)
+        d.update(installed=1700000000, built_names=list(d["names"]), built_ain=False)
+        probeboard.save(self.stack, d)
+        self.assertIn("The board type changed since", mod.setup_section(self.stack))
+        mod.save_names(self.stack, {})                                          # back to the standard board
+        self.assertNotIn("The board type changed since", mod.setup_section(self.stack))
 
 
     def test_usb(self):

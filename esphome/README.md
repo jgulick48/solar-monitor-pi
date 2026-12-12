@@ -93,9 +93,10 @@ level, a pressure) or a voltage sensor (0-10 V, or 0-3.3 V). An ADS1115 module i
 OLED, and a small DC-DC module makes the 24 V for 2-wire sensors (83 mA in all). The firmware is shared by every board,
 so the inputs are **off by default**, and a board without the option needs no change.
 
-To turn them on, uncomment the `ads1115:` block under `i2c:` and the two `Analog A1` / `Analog A2` sensors in
-`boiler-probes.yaml`, then install as usual. Each input has a range jumper (J20 for A1, J21 for A2). With the cap on "mA", a 4-20 mA sensor reads 0.6 to 3.0 V; the
-`calibrate_linear` lines turn that into 0 to 100 %. With the cap on "10V", a 0-10 V sensor reads 0 to 3.19 V: add a
+To turn them on, choose **With analog inputs** for *Board* in the setup page's *Boiler probe board* section, save, and
+install or update the board. The inputs are in their own file, `boiler-probes-ain.yaml`, which the box then adds to
+the build; building by hand, uncomment the two `packages:` lines in `boiler-probes.yaml`. Each input has a range jumper (J20 for A1, J21 for A2). With the cap on "mA", a 4-20 mA sensor reads 0.6 to 3.0 V; the
+`calibrate_linear` lines in `boiler-probes-ain.yaml` turn that into 0 to 100 %. With the cap on "10V", a 0-10 V sensor reads 0 to 3.19 V: add a
 `multiply: 3.136` filter to get its volts. With no cap, 0 to 3.3 V goes straight in. Change the unit and the points to the
 sensor's own range. Both sensors show up in Home Assistant by name, like the probes. They are not on the OLED.
 
