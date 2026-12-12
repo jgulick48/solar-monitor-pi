@@ -10,7 +10,7 @@
 include <screw-hole-test.scad>
 
 // these replace the values of screw-hole-test.scad
-d_from = 1.4;              // 1.4 to 2.5 mm; the cases use 1.7
+d_from = 1.4;              // 1.4 to 2.5 mm; the cases use 1.9
 post_d = 4.2;              // oled_post_d
 post_h = 3.0;              // oled_post_h
 hole_depth = 4.0;          // oled_post_h + top_t - oled_skin: through the post and into the plate
