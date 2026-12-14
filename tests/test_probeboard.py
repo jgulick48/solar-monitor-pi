@@ -145,8 +145,8 @@ class ProbeBoard(unittest.TestCase):
                          ("0.6", "3", "0", "100", "%"))                         # 4 and 20 mA across 150 ohms
         # the package's own defaults are the same, for a build by hand
         ain = yaml.safe_load(open(os.path.join(os.path.dirname(probeboard.source_yaml()), probeboard.AIN_YAML)))
-        self.assertEqual({k: float(v) if k[3:] != "unit" else v for k, v in ain["substitutions"].items()},
-                         {k: float(v) if k[3:] != "unit" else v for k, v in subs.items()})
+        self.assertEqual({k: float(v) if k[3:] not in ("unit", "class") else v for k, v in ain["substitutions"].items()},
+                         {k: float(v) if k[3:] not in ("unit", "class") else v for k, v in subs.items()})
         for i, x in enumerate(ain["sensor"], 1):
             self.assertEqual(x["unit_of_measurement"], f"${{a{i}_unit}}")
             self.assertEqual(x["filters"][0]["calibrate_linear"]["datapoints"],
