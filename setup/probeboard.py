@@ -118,16 +118,18 @@ def clean_analog(items):
 
 
 def clean_tanks(items, vol_unit="gal"):
-    """What A1 and A2 measure, for the check-up page: [{"name", "full", "size", "vol"}, ...]. name is a label ("Water
-    tank"); full is the reading (in the input's own unit) when the tank is full and size is what the tank then holds,
-    in vol ("gal" or "L", the site's units when it was saved). None for full or size: no volume is worked out."""
+    """What A1 and A2 measure, for the check-up page: [{"name", "full", "size", "vol", "usage"}, ...]. name is a label
+    ("Water tank"); full is the reading (in the input's own unit) when the tank is full and size is what the tank then
+    holds, in vol ("gal" or "L", the site's units when it was saved). None for full or size: no volume is worked out.
+    usage: count what is taken out of the tank as well (tank_yaml's "used" sensor)."""
     out = []
     for i in range(2):
         it = items[i] if i < len(items) and isinstance(items[i], dict) else {}
         full, size = _number(it.get("full")), _number(it.get("size"))
         vol = it.get("vol") if it.get("vol") in ("gal", "L") else vol_unit
         out.append({"name": clean_name(it.get("name"), ""), "full": full,
-                    "size": size if size is not None and size > 0 else None, "vol": vol})
+                    "size": size if size is not None and size > 0 else None, "vol": vol,
+                    "usage": bool(it.get("usage"))})
     return out
 
 
@@ -158,22 +160,34 @@ def analog_readings(stack, readings):
 
 
 def tank_sensors(analog, tanks):
-    """[(input 1 or 2, "level" or "volume")]: the tank sensors the firmware gets for these settings. An input with a
-    "full" reading gets a level (% full); with the tank's size as well, a volume."""
+    """[(input 1 or 2, "level", "volume" or "used")]: the tank sensors the firmware gets for these settings. An input
+    with a "full" reading gets a level (% full); with the tank's size as well, a volume; and with its usage tracked,
+    a count of what has been taken out."""
     out = []
     for i, (a, t) in enumerate(zip(clean_analog(list(analog)), clean_tanks(list(tanks))), 1):
         if t["full"] is not None and t["full"] != a["lo"]:
             out.append((i, "level"))
             if t["size"] is not None:
                 out.append((i, "volume"))
+                if t["usage"]:
+                    out.append((i, "used"))
     return out
+
+
+USED_STEP = 0.005       # of the tank's size: a change in the smoothed volume smaller than this is the sensor's noise
+USED_SMOOTH = 0.1       # how much of each new reading (every 10 s) goes into the smoothed volume
 
 
 def tank_yaml(analog, tanks):
     """The tank sensors as ESPHome YAML (a "sensor:" list for box.yaml; "" for none): "Analog A1 level", how full
     the tank is in %, and "Analog A1 volume", what it holds now. Worked out on the board from the input's reading
     (boiler-probes-ain.yaml's analog_a1 / analog_a2), as analog_readings() does for the check-up page: from the
-    scale's low end to the "full" reading, never under 0 or over 100 %, and no value while a 4-20 mA loop is open."""
+    scale's low end to the "full" reading, never under 0 or over 100 %, and no value while a 4-20 mA loop is open.
+
+    "Analog A1 used" counts what is taken out of the tank, for Home Assistant's water use (a total that only goes up;
+    it starts again from 0 when the board restarts, which Home Assistant and the box's history both allow for). The
+    volume is smoothed first; each time it has dropped by USED_STEP of the tank the drop is added, and a rise of
+    that much (the tank being filled) only moves the mark it is measured from."""
     analog, tanks = clean_analog(list(analog)), clean_tanks(list(tanks))
     f = lambda x: f"{float(x)!r}f"      # noqa: E731  a C++ float literal
     out = ""
@@ -188,6 +202,19 @@ def tank_yaml(analog, tanks):
                     f"      float v = id(analog_a{i}).state;\n      if (isnan(v)) return NAN;\n{open_loop}"
                     f"      float p = (v - {f(a['lo'])}) / ({f(t['full'])} - {f(a['lo'])}) * 100.0f;\n"
                     "      return p < 0.0f ? 0.0f : (p > 100.0f ? 100.0f : p);\n")
+        elif kind == "used":
+            step = max(float(t["size"]) * USED_STEP, 0.01)
+            out += (f"  - platform: template\n    name: Analog A{i} used\n    id: analog_a{i}_used\n"
+                    f"    unit_of_measurement: \"{t['vol']}\"\n    device_class: water\n"
+                    "    state_class: total_increasing\n    accuracy_decimals: 1\n    update_interval: 10s\n"
+                    "    lambda: |-\n"
+                    "      static float avg = NAN, mark = NAN, total = 0.0f;\n"
+                    f"      float v = id(analog_a{i}_volume).state;\n      if (isnan(v)) return total;\n"
+                    f"      avg = isnan(avg) ? v : avg + {f(USED_SMOOTH)} * (v - avg);\n"
+                    "      if (isnan(mark)) mark = avg;\n"
+                    f"      if (avg <= mark - {f(step)}) {{ total += mark - avg; mark = avg; }}\n"
+                    f"      else if (avg >= mark + {f(step)}) mark = avg;\n"
+                    "      return total;\n")
         else:
             out += (f"  - platform: template\n    name: Analog A{i} volume\n    id: analog_a{i}_volume\n"
                     f"    unit_of_measurement: \"{t['vol']}\"\n    device_class: volume_storage\n"
@@ -199,13 +226,32 @@ def tank_yaml(analog, tanks):
 
 def ha_entities(stack):
     """The analog inputs' Home Assistant entities, as the board was last built: the two readings and each tank's
-    level and volume. The box keeps these in its history (hastates: VictoriaMetrics' ha_state)."""
+    level, volume and water used. The box keeps these in its history (hastates: VictoriaMetrics' ha_state)."""
     d = settings(stack)
     if not (d["installed"] and d.get("built_ain")):
         return []
     eid = "sensor." + _norm(DEVICE) + "_analog_a"
     return ([f"{eid}{i}" for i in (1, 2)]
             + [f"{eid}{i}_{kind}" for i, kind in tank_sensors(d.get("built_analog") or [], d.get("built_tanks") or [])])
+
+
+def water_used(stack, hours=24, query=None):
+    """{input 1 or 2: what was taken out of its tank in the last hours, in the tank's unit} from the box's history,
+    for the tanks the board was built to count (tank_sensors' "used"). An input is left out while the history has
+    nothing for it yet."""
+    d = settings(stack)
+    if not (d["installed"] and d.get("built_ain")):
+        return {}
+    if query is None:
+        import display
+        query = display.vm_instant
+    out = {}
+    for i, kind in tank_sensors(d.get("built_analog") or [], d.get("built_tanks") or []):
+        if kind == "used":
+            v = query(f'increase(ha_state{{entity_id="sensor.{_norm(DEVICE)}_analog_a{i}_used"}}[{int(hours)}h])')
+            if v is not None and v >= 0:
+                out[i] = v
+    return out
 
 
 def analog_subs(analog):

@@ -118,7 +118,15 @@ the tank is and how much is left: *A1 (Water tank) 62.0 %: 1,162 of 1,500 gal le
 and Home Assistant gets them as *Analog A1 level* (% full) and *Analog A1 volume* (gallons or litres), beside the plain
 *Analog A1* reading. The box keeps all of them in its history (VictoriaMetrics:
 `ha_state{entity_id="sensor.boiler_probes_analog_a1_volume"}`), and the *Water* module can use the level or the volume
-as its tank sensor. Changing the "full" reading or the tank's size later needs another update of the board for these. An input with a name or a "full" reading that gets no loop current (a 4-20 mA sensor never gives less
+as its tank sensor. Changing the "full" reading or the tank's size later needs another update of the board for these.
+
+**Water used.** Tick *track water used* for a tank with a size and, after the board's next update, it also counts
+what is taken out, from the falling level: *Analog A1 used* (gallons or litres, a total that only goes up), which
+Home Assistant accepts as a water meter on its Energy dashboard. The check-up page shows the last 24 hours' use. The
+volume is smoothed over about a minute and counted in steps of half a percent of the tank, so small draws show up once
+they add up to a step; water used while the tank is being filled is not seen, and the count starts again from 0 when
+the board restarts (Home Assistant and the box's history both allow for that).
+ An input with a name or a "full" reading that gets no loop current (a 4-20 mA sensor never gives less
 than 4 mA) is reported, with what to check; one without is shown as not connected.
 
 - **Sensor cables:** a 4-20 mA sensor can sit at the end of a long cable (Cat 6 works: one pair, + and return), because
