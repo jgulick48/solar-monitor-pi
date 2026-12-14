@@ -214,7 +214,8 @@ def analog_subs(analog):
     for i, a in enumerate(clean_analog(analog), 1):
         _, v0, v1 = RANGES[a["range"]][:3]
         subs.update({f"a{i}_v0": f"{v0:.6g}", f"a{i}_v1": f"{v1:.6g}", f"a{i}_lo": f"{a['lo']:.6g}",
-                     f"a{i}_hi": f"{a['hi']:.6g}", f"a{i}_unit": a["unit"]})
+                     f"a{i}_hi": f"{a['hi']:.6g}", f"a{i}_unit": a["unit"],
+                     f"a{i}_class": "voltage" if a["unit"] == "V" else ""})
     return subs
 
 
