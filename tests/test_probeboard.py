@@ -324,8 +324,8 @@ class ProbeBoard(unittest.TestCase):
         r = mod.save_names(self.stack, {"board": "ain", "a1_name": "Water tank", "a1_full": "80", "a1_size": "1500"})
         self.assertNotIn("Not", r.setup_msg)
         t = probeboard.settings(self.stack)["tanks"]
-        self.assertEqual(t[0], {"name": "Water tank", "full": 80.0, "size": 1500.0, "vol": "gal"})
-        self.assertEqual(t[1], {"name": "", "full": None, "size": None, "vol": "gal"})
+        self.assertEqual(t[0], {"name": "Water tank", "full": 80.0, "size": 1500.0, "vol": "gal", "usage": False})
+        self.assertEqual(t[1], {"name": "", "full": None, "size": None, "vol": "gal", "usage": False})
         page = mod.setup_section(self.stack)
         self.assertIn("name='a1_full' value='80'", page)
         self.assertIn("name='a1_size' value='1500'", page)
@@ -356,6 +356,40 @@ class ProbeBoard(unittest.TestCase):
         self.assertIn("and then holds (litres)", mod.setup_section(self.stack))
         row = mod.checks(self.stack, self.events(analog_a1=0.8, analog_a2=-24.9))[3]
         self.assertIn("A1 (Cistern) 0.8 m: 2,500 of 5,000 L left (50 % full)", row["text"])
+
+    def test_water_used_from_the_tank_level(self):
+        """A tank with its usage tracked: the board counts what is taken out, and the check-up page shows a day's use."""
+        ma = {"range": "ma", "lo": 0, "hi": 100, "unit": "%"}
+        self.installed(ain=True, built_ain=True, built_analog=[ma, ma])
+        mod.save_names(self.stack, {"board": "ain", "a1_name": "Water tank", "a1_full": "80", "a1_size": "1500",
+                                    "a1_usage": "1", "a2_full": "80", "a2_usage": "1"})
+        tanks = probeboard.settings(self.stack)["tanks"]
+        self.assertEqual((tanks[0]["usage"], tanks[1]["usage"]), (True, True))
+        self.assertIn("name='a1_usage' value='1' checked", mod.setup_section(self.stack, ""))
+        # only a tank with a size has a volume to count from
+        self.assertEqual(probeboard.tank_sensors([ma, ma], tanks),
+                         [(1, "level"), (1, "volume"), (1, "used"), (2, "level")])
+        y = yaml.safe_load(probeboard.tank_yaml([ma, ma], tanks))["sensor"]
+        used = [x for x in y if x["name"] == "Analog A1 used"][0]
+        self.assertEqual((used["id"], used["unit_of_measurement"], used["device_class"], used["state_class"]),
+                         ("analog_a1_used", "gal", "water", "total_increasing"))
+        self.assertIn("id(analog_a1_volume).state", used["lambda"])
+        self.assertIn("if (avg <= mark - 7.5f) { total += mark - avg; mark = avg; }", used["lambda"])   # 0.5 % of 1500
+        self.assertIn("else if (avg >= mark + 7.5f) mark = avg;", used["lambda"])                       # a refill
+        # turning it on makes an update due, and the built board's sensor is kept in the box's history
+        self.assertIn("analog inputs changed since", mod.setup_section(self.stack, ""))
+        d = probeboard.settings(self.stack)
+        d["built_tanks"] = d["tanks"]
+        probeboard.save(self.stack, d)
+        self.assertIn("sensor.boiler_probes_analog_a1_used", probeboard.ha_entities(self.stack))
+        asked = []
+        got = probeboard.water_used(self.stack, query=lambda q: asked.append(q) or 41.6)
+        self.assertEqual(got, {1: 41.6})
+        self.assertEqual(asked, ['increase(ha_state{entity_id="sensor.boiler_probes_analog_a1_used"}[24h])'])
+        self.assertEqual(probeboard.water_used(self.stack, query=lambda q: None), {})       # nothing recorded yet
+        rows = probeboard.analog_readings(self.stack, {("sensor", "analog_a1"): 62.0, ("sensor", "analog_a2"): -25.0})
+        text = mod._analog_checks(rows, "/x", {1: 41.6})[0]["text"]
+        self.assertIn("1,162 of 1,500 gal left (78 % full), 42 gal used in the last 24 hours.", text)
 
     def test_tank_sensors_for_home_assistant(self):
         """A tank's level and volume are worked out on the board, so Home Assistant gets them and the box keeps them."""

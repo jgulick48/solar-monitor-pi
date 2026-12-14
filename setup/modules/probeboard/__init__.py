@@ -54,7 +54,8 @@ def setup_section(stack, msg=""):
         f"maxlength='{engine.NAME_MAX}' placeholder='Water tank'></label>"
         f"<label>A{i} reads this when full <input name='a{i}_full' value='{num(t['full'])}' inputmode='decimal' size='6'></label>"
         f"<label>and then holds ({'gallons' if t['vol'] == 'gal' else 'litres'}) <input name='a{i}_size' value='{num(t['size'])}' "
-        f"inputmode='decimal' size='7'></label></div>"
+        f"inputmode='decimal' size='7'></label>"
+        f"<label><input type='checkbox' name='a{i}_usage' value='1'{' checked' if t['usage'] else ''}> track water used</label></div>"
         for i, t in enumerate(engine.clean_tanks(d.get("tanks") or [], "gal" if us else "L"), 1))
     rows = "".join(
         f"<label>P{i} {'(front)' if i <= 4 else '(back)'} <input name='p{i}' value='{html.escape(n)}' maxlength='{engine.NAME_MAX}'></label>"
@@ -84,7 +85,10 @@ sets these back to that type's own (0 to 100 %, 0 to 10 V, 0 to 3.3 V).</small><
 full (in the unit above: 85 if it reads 85 % when full, 1.7 if it reads 1.7 m), and how much the tank then holds. The
 <a href="/check">check-up page</a> then shows how full the tank is and how much is left, straight away. After the
 board is next updated, Home Assistant gets them too, as <i>Analog A1 level</i> (%) and <i>Analog A1 volume</i>, and
-the box keeps their history. Leave these empty for anything else.</small></p>
+the box keeps their history. Leave these empty for anything else. <b>Track water used</b> also counts what is taken
+out of the tank, from its falling level: <i>Analog A1 used</i> in Home Assistant (a water meter for its Energy
+dashboard), with the last 24 hours on the check-up page. It needs the tank's size, counts in steps of half a percent
+of the tank, and cannot see water used while the tank is being filled.</small></p>
 {tank_rows}
 <p><small>Each probe port's name in Home Assistant and on the board's display. The boiler module's setup picks which
 sensor is which, so these are only names. They take effect when the board is next installed or updated.</small></p>
@@ -129,7 +133,8 @@ def save_names(stack, form):
     us = ss.load_json(f"{stack}/state/site.json", {}).get("units", "us_customary") == "us_customary"
     was = engine.clean_tanks(d.get("tanks") or [], "gal" if us else "L")
     d["tanks"] = engine.clean_tanks([{"name": form.get(f"a{i}_name", ""), "full": form.get(f"a{i}_full", ""),
-                                      "size": form.get(f"a{i}_size", ""), "vol": was[i - 1]["vol"]} for i in (1, 2)])
+                                      "size": form.get(f"a{i}_size", ""), "vol": was[i - 1]["vol"],
+                                      "usage": form.get(f"a{i}_usage")} for i in (1, 2)])
     engine.save(stack, d)
     return Response(setup_msg="board and port names saved" + ("; update the board to use them" if d["installed"] else "") + ".")
 
@@ -195,12 +200,18 @@ def checks(stack, fetch=None):
         out.append({"title": "Pump clamps and heat call", "state": "ok", "link": None,
                     "text": "; ".join(parts)[0].upper() + "; ".join(parts)[1:]
                             + ". A clamp that isn't plugged in reads about 0 A, the same as a pump that is off."})
-    out += _analog_checks(engine.analog_readings(stack, got), link)
+    rows = engine.analog_readings(stack, got)
+    try:
+        day = engine.water_used(stack) if rows else {}
+    except Exception:  # noqa: BLE001  the history is an extra here
+        day = {}
+    out += _analog_checks(rows, link, day)
     return out
 
 
-def _analog_checks(rows, link):
-    """The check-up row for the analog inputs: each reading, and for a tank how full it is and what is left."""
+def _analog_checks(rows, link, day=None):
+    """The check-up row for the analog inputs: each reading, and for a tank how full it is, what is left and (day:
+    engine.water_used()) what was used in the last 24 hours."""
     if not rows:
         return []
     parts, bad = [], False
@@ -222,6 +233,9 @@ def _analog_checks(rows, link):
                 text += f": {r['left']:,.0f} of {r['size']:,.0f} {r['vol']} left ({r['pct']:.0f} % full)"
             elif r["pct"] is not None:
                 text += f": {r['pct']:.0f} % full"
+            used = (day or {}).get(int(r["port"][1:]))
+            if used is not None:
+                text += f", {used:,.0f} {r['vol']} used in the last 24 hours"
             parts.append(text)
     return [{"title": "Analog inputs", "state": "warn" if bad else "ok", "link": link if bad else None,
              "text": ". ".join(parts) + "."}]
