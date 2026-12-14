@@ -17,11 +17,13 @@ substitutions:
   a1_lo: "0"
   a1_hi: "100"
   a1_unit: "%"
+  a1_class: ""               # Home Assistant's device class: "voltage" only when the unit is V
   a2_v0: "0.6"
   a2_v1: "3.0"
   a2_lo: "0"
   a2_hi: "100"
   a2_unit: "%"
+  a2_class: ""               # Home Assistant's device class: "voltage" only when the unit is V
 
 ads1115:
   - id: ads_hub
@@ -36,6 +38,7 @@ sensor:
     id: analog_a1
     update_interval: 10s
     unit_of_measurement: "${a1_unit}"
+    device_class: "${a1_class}"   # not the ADS1115's own "voltage": the reading is scaled to another unit
     accuracy_decimals: 1
     filters:
       - calibrate_linear:
@@ -51,6 +54,7 @@ sensor:
     id: analog_a2
     update_interval: 10s
     unit_of_measurement: "${a2_unit}"
+    device_class: "${a2_class}"   # not the ADS1115's own "voltage": the reading is scaled to another unit
     accuracy_decimals: 1
     filters:
       - calibrate_linear:

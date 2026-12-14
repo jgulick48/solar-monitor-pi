@@ -145,8 +145,8 @@ class ProbeBoard(unittest.TestCase):
                          ("0.6", "3", "0", "100", "%"))                         # 4 and 20 mA across 150 ohms
         # the package's own defaults are the same, for a build by hand
         ain = yaml.safe_load(open(os.path.join(os.path.dirname(probeboard.source_yaml()), probeboard.AIN_YAML)))
-        self.assertEqual({k: float(v) if k[3:] != "unit" else v for k, v in ain["substitutions"].items()},
-                         {k: float(v) if k[3:] != "unit" else v for k, v in subs.items()})
+        self.assertEqual({k: float(v) if k[3:] not in ("unit", "class") else v for k, v in ain["substitutions"].items()},
+                         {k: float(v) if k[3:] not in ("unit", "class") else v for k, v in subs.items()})
         for i, x in enumerate(ain["sensor"], 1):
             self.assertEqual(x["unit_of_measurement"], f"${{a{i}_unit}}")
             self.assertEqual(x["filters"][0]["calibrate_linear"]["datapoints"],
@@ -162,6 +162,12 @@ class ProbeBoard(unittest.TestCase):
         subs = probeboard.analog_subs(a)
         self.assertAlmostEqual(float(subs["a1_v1"]), 10 * 2.2 / 6.9, places=4)
         self.assertEqual((subs["a1_v0"], subs["a1_hi"], subs["a1_unit"]), ("0", "10", "V"))
+        # Home Assistant's device class follows the unit: volts are a voltage, anything else has none (the ADS1115's
+        # own default is "voltage", which Home Assistant rejects for a reading in % or m)
+        self.assertEqual(subs["a1_class"], "voltage")
+        self.assertEqual(probeboard.analog_subs([])["a1_class"], "")
+        with open(os.path.join(os.path.dirname(probeboard.__file__), "..", "esphome", probeboard.AIN_YAML)) as f:
+            self.assertEqual(f.read().count('device_class: "${a'), 2)
         self.assertEqual((subs["a2_v0"], subs["a2_v1"], subs["a2_hi"], subs["a2_unit"]), ("0.6", "3", "6", "bar"))
         # a scale set on purpose is kept, also with the type unchanged; nonsense falls back to the type's own
         mod.save_names(self.stack, {"board": "ain", "a1_range": "10v", "a1_lo": "0", "a1_hi": "250", "a1_unit": "kPa",
