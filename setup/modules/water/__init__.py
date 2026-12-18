@@ -101,7 +101,10 @@ with the pump running is close enough). The overload alert fires above the namep
 <div class="row"><label>Capacity ({vu}) <input name="wa_tank_gal" type="number" step="any" min="0" value="{shown('tank_gal', 0)}"></label>
 <label>Warn below (%) <input name="wa_tank_warn" type="number" min="5" max="80" value="{e(str(s.get('tank_warn') or 30))}"></label>
 <label>Critical below (%) <input name="wa_tank_critical" type="number" min="2" max="60" value="{e(str(s.get('tank_critical') or 15))}"></label></div>
-<small>Changing which entities are watched restarts Home Assistant once (about a minute).</small>
+<div class="row"><label><input type="checkbox" name="wa_fill_note"{' checked' if s.get('fill_note') else ''}> Tell me when the
+tank has been topped up (how much went in, and the level after)</label></div>
+<small>Top-ups are found from the level rising, are listed on the <a href="/water">Water page</a> either way, and the
+note goes out with the alerts above. Changing which entities are watched restarts Home Assistant once (about a minute).</small>
 </fieldset>"""
 
 
@@ -126,7 +129,7 @@ def _parse(stack, form):
     to_gal = (lambda x: x) if us else (lambda x: x / L_PER_GAL)
     gpm = num("wa_gpm", 0.1, 200 if us else 750, "the pump's flow per minute, like 8, or empty")
     cap = num("wa_tank_gal", 10, 1000000 if us else 3800000, "the tank's capacity, or empty")
-    out = {"roles": roles, "alerts": bool(form.get("wa_alerts")),
+    out = {"roles": roles, "alerts": bool(form.get("wa_alerts")), "fill_note": bool(form.get("wa_fill_note")),
            "max_run_min": num("wa_max_run", 2, 240, "minutes from 2 to 240", True) or engine.DEFAULTS["max_run_min"],
            "pump_amps": num("wa_amps", 0.5, 30, "the nameplate amps, like 10, or empty"),
            "pump_gpm": "" if gpm == "" else round(to_gal(gpm), 3),
@@ -201,6 +204,12 @@ def page(stack, form):
         head.append(f"usual {_vol(v['usual'], us)} a day (last {v['usual_days']} days)")
     if v["days_left"] is not None:
         head.append(f"about <b>{v['days_left']} days</b> of water left at that use")
+    fills = v["fills"] if roles.get("tank_level") else []
+    if fills:
+        f = fills[-1]
+        head.append(("being topped up now: " if f.get("open") else f"last topped up {when(f['at'])}: ") + e(engine.fill_text(f, us)))
+    fill_rows = "".join(f"<tr><td>{when(f['at'])}</td><td>{e(engine.fill_text(f, us))}{' (still rising)' if f.get('open') else ''}</td></tr>"
+                        for f in reversed(fills[-20:])) or "<tr><td colspan=2>None yet.</td></tr>"
     nw = v["normal_w"]
     learn = (f"Usual running power {nw:.0f} W." if nw else
              f"Usual running power: learned after {engine.LEARN_RUNS} runs of a minute or more.") if roles.get("pump_power") else ""
@@ -227,6 +236,7 @@ def page(stack, form):
 <h2>Days</h2><table><tr><th>Day</th><th>Used</th>{'<th>Pump run</th><th>Runs</th><th>Longest</th>' if roles.get('pump_power') else ''}{'<th>Filled</th>' if roles.get('tank_level') else ''}<th>Night hours with water use</th></tr>{days}</table>
 <p><small>Used: {'the meter' if roles.get('water_meter') else 'the tank&#39;s drops' if roles.get('tank_level') and s.get('tank_gal') else 'the pump&#39;s run time &times; its flow' if s.get('pump_gpm') else 'needs a meter, a tank with its capacity, or the pump&#39;s flow'}.
 Night hours: of the four hours from 1 to 5 am, how many had {'water through the meter' if roles.get('water_meter') else 'a pump start'}; all four sends the all-night alert.</small></p>
+{f'<h2>Top-ups</h2><table><tr><th>Started</th><th>What went in</th></tr>{fill_rows}</table><p><small>A top-up is the level rising by {engine.TANK_FILL:g} % or more, however slowly; it ends when the level has not risen for {engine.FILL_GAP_S // 60} minutes or starts to drop.</small></p>' if roles.get('tank_level') else ''}
 {f'<h2>Last runs</h2><table><tr><th>Start</th><th>Length</th><th>Power</th></tr>{runs}</table>' if roles.get('pump_power') else ''}
 <h2>Alerts</h2><table><tr><th>When</th><th>What</th><th>Detail</th><th>Done</th></tr>{log}</table>"""
     return Response(title="Water", body=body)
@@ -285,7 +295,7 @@ def every_minute(stack):
         return []
     def alert(tag, title, message, priority):
         return notify.alert(stack, tag, title, message, priority)
-    msgs = engine.step(stack, s, engine.readings(stack, s), time.time(), alert)
+    msgs = engine.step(stack, {**s, "us": _us(stack)}, engine.readings(stack, s), time.time(), alert)
     try:
         engine.vm_push(stack, s)
     except OSError:
