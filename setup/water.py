@@ -24,6 +24,9 @@ Alerts (through the notifications module, switchable):
                   running toilet or a leak
   * tank_low, tank_critical, offline
 
+A top-up of the tank (tank_step) is kept with when it started and ended, what it added and the level before and
+after: on the Water page, in the history, and as a note ("Water tank topped up", switchable) when it is over.
+
   state/water.json   {"since", "last", "pump", "runs", "days", "meter", "tank", "normal_w", "timers", "active", "log"}
 """
 import json
@@ -49,7 +52,7 @@ ROLES = (
 ROLE = {r[0]: r for r in ROLES}
 KINDS = {"power": (("sensor",), "power"), "level": (("sensor",), None), "volume": (("sensor",), "water")}
 DEFAULTS = {"roles": {r[0]: "" for r in ROLES}, "alerts": True, "pump_gpm": "", "pump_amps": "", "max_run_min": 20,
-            "tank_gal": "", "tank_warn": 30, "tank_critical": 15}
+            "tank_gal": "", "tank_warn": 30, "tank_critical": 15, "fill_note": True}
 
 GAL_PER = {"gal": 1.0, "l": 0.264172, "m³": 264.172, "m3": 264.172, "ft³": 7.48052, "ft3": 7.48052, "ccf": 748.052}
 VOLTS = 120
@@ -64,6 +67,7 @@ RAPID_S, RAPID_N, RAPID_RUN_S = 10 * 60, 6, 20   # 6 runs of under 20 s within 1
 NIGHT_HOURS = (1, 2, 3, 4)      # 1:00 to 5:00
 TANK_STEP = 1.0                 # tank level changes under this (%) are noise
 TANK_FILL = 2.0                 # ... and a rise of this much is a fill
+FILL_GAP_S = 20 * 60            # a top-up is over when the level hasn't risen for this long (or drops)
 METER_MAX_GAL = 2000            # a meter jump bigger than this in a minute is a reset or a new meter, not use
 KEEP_RUNS, KEEP_LOG, KEEP_DAYS = 500, 200, 60
 
@@ -79,6 +83,7 @@ RULES = (
     ("offline", 30 * 60, "Water sensors offline", "warning"),
 )
 RULE = {r[0]: r for r in RULES}
+FILL_TITLE = "Water tank topped up"
 
 
 def _path(stack):
@@ -228,35 +233,80 @@ def meter_step(st, total, now):
 
 
 def tank_step(st, pct, gal, now):
-    """Use and fills from the tank's level: drops count as use, a rise of TANK_FILL as a fill; less is noise."""
+    """Use and top-ups from the tank's level. Drops of TANK_STEP count as use; less is noise. Rises are followed as
+    one climb, however slow, until the level hasn't risen for FILL_GAP_S or drops: a climb of TANK_FILL or more is a
+    top-up, kept as one entry in st["tank"]["fills"] {"at": its start, "end", "added_gal", "added_pct", "from_pct",
+    "after_pct", "after_gal", "open": still rising}. Returns the top-up that just ended, or None."""
     level = pct if pct is not None else gal
     if level is None:
-        return
+        return None
     t = st["tank"]
     if not t or t.get("by") != ("pct" if pct is not None else "gal"):
-        st["tank"] = {"ref": level, "by": "pct" if pct is not None else "gal", "fills": (t or {}).get("fills", [])}
-        return
+        st["tank"] = {"ref": level, "by": "pct" if pct is not None else "gal",
+                      "fills": [{k: v for k, v in f.items() if k != "open"} for f in (t or {}).get("fills", [])]}
+        return None
     # by volume (no capacity entered): 1% and 2% of the level now, at least 1 and 2 gallons
     step = TANK_STEP if t["by"] == "pct" else max(1.0, TANK_STEP / 100 * gal)
     fill = TANK_FILL if t["by"] == "pct" else max(2.0, TANK_FILL / 100 * gal)
     per_gal = (gal / pct) if (pct and gal) else (1.0 if t["by"] == "gal" else None)
     d = _day(st, now)
+    c = t.get("climb")
+    done = None
+
+    def end_climb():
+        nonlocal done
+        if c and c.get("fill") and t["fills"] and t["fills"][-1].get("open"):
+            done = t["fills"][-1]
+            done.pop("open")
+        t.pop("climb", None)
+
+    if c and now - c["last"] >= FILL_GAP_S:
+        end_climb()
+        c = None
     if level <= t["ref"] - step:
+        end_climb()
         drop = t["ref"] - level
         if t["by"] == "pct":
             d["tank_used_pct"] = round(d["tank_used_pct"] + drop, 2)
         if per_gal:
             d["tank_used_gal"] = round(d["tank_used_gal"] + drop * per_gal, 2)
         t["ref"] = level
-    elif level >= t["ref"] + fill:
-        added = level - t["ref"]
-        if per_gal:
-            d["tank_filled_gal"] = round(d["tank_filled_gal"] + added * per_gal, 2)
-        t["fills"] = (t["fills"] + [{"at": now, "added_gal": None if not per_gal else round(added * per_gal, 1),
-                                     "after_pct": None if pct is None else round(pct, 1)}])[-50:]
-        t["ref"] = level
     elif level > t["ref"]:
-        t["ref"] = level                    # small rises (sloshing, temperature): follow without counting
+        # small rises (sloshing, temperature) are followed without counting, until the climb adds up to a fill
+        if not c:
+            c = t["climb"] = {"at": now, "from": t["ref"], "fill": False, "counted": 0.0}
+        c["last"] = now
+        t["ref"] = level
+        rise = level - c["from"]
+        if rise >= fill:
+            if per_gal:
+                d["tank_filled_gal"] = round(d["tank_filled_gal"] + (rise - c["counted"]) * per_gal, 2)
+            c["counted"] = rise
+            rec = {"at": c["at"], "end": now, "added_gal": None if not per_gal else round(rise * per_gal, 1),
+                   "added_pct": round(rise, 1) if t["by"] == "pct" else None,
+                   "from_pct": round(c["from"], 1) if t["by"] == "pct" else None,
+                   "after_pct": None if pct is None else round(pct, 1),
+                   "after_gal": None if gal is None else round(gal, 1), "open": True}
+            if c["fill"]:
+                t["fills"][-1] = rec
+            else:
+                c["fill"] = True
+                t["fills"] = (t["fills"] + [rec])[-50:]
+    return done
+
+
+def fill_text(f, us=True):
+    """One top-up in words: "+160 gal, from 30% to 60% (317 gal), in 25 min"."""
+    vol = lambda g: f"{g:,.0f} gal" if us else f"{g / GAL_PER['l']:,.0f} L"      # noqa: E731
+    out = [f"+{vol(f['added_gal'])}" if f.get("added_gal") is not None else f"+{f.get('added_pct') or 0:.0f}%"]
+    if f.get("after_pct") is not None:
+        frm = f"from {f['from_pct']:.0f}% " if f.get("from_pct") is not None else ""
+        out.append(f"{frm}to {f['after_pct']:.0f}%" + (f" ({vol(f['after_gal'])})" if f.get("after_gal") is not None else ""))
+    elif f.get("after_gal") is not None:
+        out.append(f"to {vol(f['after_gal'])}")
+    if f.get("end") and f["end"] - f["at"] >= 60:
+        out.append(f"in {_mins(f['end'] - f['at'])}")
+    return ", ".join(out)
 
 
 def use_of(day, s, roles):
@@ -321,8 +371,7 @@ def step(stack, s, r, now=None, alert=None, fetch=None):
     if r.get("water_meter", {}).get("ok"):
         meter_step(st, r["water_meter"]["value"], now)
     tank = r.get("tank_level", {}).get("value") if r.get("tank_level", {}).get("ok") else None
-    if tank:
-        tank_step(st, tank.get("percent"), tank.get("gal"), now)
+    filled = tank_step(st, tank.get("percent"), tank.get("gal"), now) if tank else None
 
     # --- overnight: at 5 am, last night's verdict
     today = _day(st, now)
@@ -376,6 +425,17 @@ def step(stack, s, r, now=None, alert=None, fetch=None):
                 if s.get("alerts") and alert:
                     alert(f"water_{name}", "", "clear", "info")
                 msgs.append(f"cleared: {title}")
+
+    if filled:
+        detail = fill_text(filled, s.get("us", True)).capitalize() + "."
+        entry = {"at": now, "rule": "tank_fill", "title": FILL_TITLE, "detail": detail, "readings": snapshot,
+                 "action": "note sent" if s.get("alerts") and s.get("fill_note") else "logged"}
+        if s.get("alerts") and s.get("fill_note") and alert:
+            err = alert("water_tank_fill", FILL_TITLE, detail, "info")
+            if err:
+                entry["action"] = f"note not sent: {err}"
+        st["log"] = (st["log"] + [entry])[-KEEP_LOG:]
+        msgs.append(f"tank topped up: {detail}")
 
     st["days"] = dict(sorted(st["days"].items())[-KEEP_DAYS:])
     st["last"] = {"t": now, "pump": pump, "tank": tank, "offline": offline,
@@ -487,6 +547,15 @@ def vm_lines(stack, s, now=None):
         lines.append(f"water_tank_gallons {tank['gal']:g}")
     if v["days_left"] is not None:
         lines.append(f"water_days_left {v['days_left']:g}")
+    if (s.get("roles") or {}).get("tank_level"):
+        # top-ups: today's total, and the last one's size and time (a new time is a new top-up)
+        lines.append(f"water_tank_filled_today_gal {float(v['today'].get('tank_filled_gal', 0)):g}")
+        if v["fills"]:
+            f = v["fills"][-1]
+            if f.get("added_gal") is not None:
+                lines.append(f"water_tank_last_fill_gal {f['added_gal']:g}")
+            lines.append(f"water_tank_last_fill_timestamp_seconds {f['at']:.0f}")
+        lines.append(f"water_tank_filling {1 if v['fills'] and v['fills'][-1].get('open') else 0}")
     for name, *_ in RULES:
         lines.append(f'water_rule_active{{rule="{name}"}} {1 if name in v["active"] else 0}')
     # which Home Assistant entity fills each role, so Grafana can show its raw readings (ha_state ... and on(entity_id))

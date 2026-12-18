@@ -194,13 +194,59 @@ class MeterAndTank(Base):
         self.assertAlmostEqual(v["usual"], 100, delta=10)
         self.assertEqual(v["usual_days"], 3)              # the first (partial) day left out
         self.assertAlmostEqual(v["days_left"], pct[0] * 10 / v["usual"], delta=0.2)
-        self.assertEqual(self.sent, [])                    # 80% -> 60% -> 90% (fill) -> 70%
+        self.assertEqual(self.sent, [("water_tank_fill", "info")])     # 80% -> 60% -> 90% (fill: a note) -> 70%
         pct[0] = 25.0
         self.run_for(11, s=s, tank_level=level)
-        self.assertEqual(self.sent, [("water_tank_low", "warning")])
+        self.assertEqual(self.sent[1:], [("water_tank_low", "warning")])
         pct[0] = 10.0
         self.run_for(11, s=s, tank_level=level)
         self.assertIn(("water_tank_critical", "critical"), self.sent)
+
+    def test_top_ups(self):
+        """A top-up is one entry however long it takes, a slow one counts too, and a note goes out when it is over."""
+        s = {**water.DEFAULTS, "roles": {**water.DEFAULTS["roles"], "tank_level": "sensor.tank"}, "tank_gal": 500}
+        pct = [40.0]
+        def level(t):
+            return {"percent": pct[0], "gal": pct[0] * 5}
+        self.run_for(5, s=s, tank_level=level)
+        t0 = self.t + 60
+        for _ in range(40):                              # a hose: 0.5 % a minute for 40 minutes, under TANK_FILL a step
+            pct[0] += 0.5
+            self.run_for(1, s=s, tank_level=level)
+        st = water.load(self.stack)
+        self.assertEqual(len(st["tank"]["fills"]), 1)
+        f = st["tank"]["fills"][0]
+        self.assertEqual((f["at"], f["from_pct"], f["after_pct"], f["added_gal"], f["open"]), (t0, 40.0, 60.0, 100.0, True))
+        self.assertEqual(self.sent, [])                    # still rising: nothing said yet
+        self.assertIn("water_tank_filling 1", water.vm_lines(self.stack, s, self.t))
+        msgs = self.run_for(25, s=s, tank_level=level)     # no rise for 20 minutes: it is over
+        self.assertEqual(self.sent, [("water_tank_fill", "info")])
+        self.assertEqual(msgs, ["tank topped up: +100 gal, from 40% to 60% (300 gal), in 39 min."])
+        st = water.load(self.stack)
+        self.assertNotIn("open", st["tank"]["fills"][0])
+        self.assertEqual(st["log"][-1]["title"], "Water tank topped up")
+        self.assertAlmostEqual(sum(d["tank_filled_gal"] for d in st["days"].values()), 100, delta=0.1)
+        self.assertEqual(sum(d["tank_used_gal"] for d in st["days"].values()), 0)
+        lines = water.vm_lines(self.stack, s, self.t)
+        for want in ("water_tank_filled_today_gal 100", "water_tank_last_fill_gal 100", "water_tank_filling 0",
+                     f"water_tank_last_fill_timestamp_seconds {t0:.0f}"):
+            self.assertIn(want, lines)
+        # a delivery in one go, then use straight after: ended by the drop, and no note with the notes turned off
+        pct[0] += 30
+        self.run_for(1, s={**s, "fill_note": False}, tank_level=level)
+        pct[0] -= 1.5
+        self.run_for(1, s={**s, "fill_note": False}, tank_level=level)
+        st = water.load(self.stack)
+        self.assertEqual([(x["added_gal"], x.get("open")) for x in st["tank"]["fills"]], [(100.0, None), (150.0, None)])
+        self.assertEqual(st["log"][-1]["action"], "logged")
+        self.assertEqual(len(self.sent), 1)
+        # noise that creeps up never adds up to a top-up
+        for i in range(120):
+            pct[0] += 0.4 if i % 30 == 0 else 0
+            self.run_for(1, s=s, tank_level=level)
+        self.assertEqual(len(water.load(self.stack)["tank"]["fills"]), 2)
+        self.assertEqual(water.fill_text({"at": 0, "end": 30, "added_gal": 264.172, "after_pct": 80.0, "after_gal": 528.344}, us=False),
+                         "+1,000 L, to 80% (2,000 L)")
 
     def test_offline(self):
         self.run_for(29, pump_power=None)
@@ -256,6 +302,32 @@ class ModuleTest(Base):
         self.assertIn("sensor.well_pump_power", power)
         self.assertNotIn("sensor.water_meter", power)
         self.assertIn("sensor.water_meter", html.split("<datalist id='wa_volume'>")[1].split("</datalist>")[0])
+
+    def test_top_ups_on_the_page_and_in_the_form(self):
+        with mock.patch.object(hastates, "apply", return_value=False):
+            mod.form_save(self.stack, self.form(wa_tank_level="sensor.tank", wa_tank_gal="500"))
+            self.assertFalse(mod.settings(self.stack)["fill_note"])            # the box was left unticked
+            mod.form_save(self.stack, self.form(wa_tank_level="sensor.tank", wa_tank_gal="500", wa_fill_note="on"))
+        s = mod.settings(self.stack)
+        self.assertTrue(s["fill_note"])
+        self.assertIn('name="wa_fill_note" checked', mod.form_section(self.stack))
+        with mock.patch.object(time, "time", return_value=self.t):
+            self.assertIn("<h2>Top-ups</h2>", mod.page(self.stack, {}).body)
+            self.assertIn("None yet.", mod.page(self.stack, {}).body)
+        pct = [40.0]
+        level = lambda t: {"percent": pct[0], "gal": pct[0] * 5}      # noqa: E731
+        self.run_for(3, s=s, tank_level=level)
+        pct[0] = 70.0
+        self.run_for(2, s=s, tank_level=level)
+        with mock.patch.object(time, "time", return_value=self.t):
+            page = mod.page(self.stack, {}).body
+        self.assertIn("being topped up now: +150 gal, from 40% to 70% (350 gal)", page)
+        self.assertIn("(still rising)", page)
+        self.run_for(25, s=s, tank_level=level)
+        with mock.patch.object(time, "time", return_value=self.t):
+            page = mod.page(self.stack, {}).body
+        self.assertIn("last topped up", page)
+        self.assertIn("Water tank topped up", page)                               # in the page's log
 
     def test_page_card_fields_panel(self):
         self.assertIn("pick the pump plug", mod.card(self.stack))
